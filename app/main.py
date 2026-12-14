@@ -1,0 +1,143 @@
+"""Kinnect v1: text START, share your event and a line about you, get matched."""
+
+from __future__ import annotations
+
+import html
+import json
+import logging
+import re
+from collections import OrderedDict
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import httpx
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from . import linq
+from .brain import handle_message
+from .config import load_settings
+from .redact import redact_turn
+from .store import MemoryStore, Store, SupabaseStore
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("kinnect")
+
+PAGE = (Path(__file__).parent / "page.html").read_text(encoding="utf-8")
+WEB_ID_RE = re.compile(r"^web-[A-Za-z0-9-]{6,64}$")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = load_settings()
+    client = httpx.AsyncClient(timeout=10)
+    store: Store
+    if settings.supabase_enabled:
+        store = SupabaseStore(settings.supabase_url, settings.supabase_key, client)
+    else:
+        log.warning("Supabase is not configured; using in-memory storage")
+        store = MemoryStore()
+    app.state.settings = settings
+    app.state.client = client
+    app.state.store = store
+    app.state.seen_events = OrderedDict()
+    yield
+    await client.aclose()
+
+
+app = FastAPI(title="Kinnect", lifespan=lifespan)
+
+
+class BrainIn(BaseModel):
+    text: str = Field(..., max_length=1000)
+    # Browser tester sessions use an id like "web-abc123"; it never sends a text.
+    phone: str = Field("web-tester", max_length=80)
+
+
+class BrainOut(BaseModel):
+    reply: str
+
+
+@app.get("/api/health")
+async def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.post("/api/brain", response_model=BrainOut)
+async def brain(body: BrainIn, request: Request) -> BrainOut:
+    session = body.phone if WEB_ID_RE.match(body.phone) else "web-tester"
+    reply = await handle_message(request.app.state.store, session, body.text, "web")
+    return BrainOut(reply=reply)
+
+
+@app.post("/incoming")
+async def incoming(request: Request, background: BackgroundTasks) -> JSONResponse:
+    settings = request.app.state.settings
+    raw = await request.body()
+
+    if settings.linq_webhook_secret:
+        headers = {k.lower(): v for k, v in request.headers.items()}
+        if not linq.verify_signature(settings.linq_webhook_secret, raw, headers):
+            raise HTTPException(status_code=401, detail="bad signature")
+
+    try:
+        event = json.loads(raw or b"{}")
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="invalid json")
+
+    seen: OrderedDict = request.app.state.seen_events
+    event_id = event.get("event_id") or request.headers.get("webhook-id")
+    if event_id:
+        if event_id in seen:
+            return JSONResponse({"ok": True, "duplicate": True})
+        seen[event_id] = True
+        while len(seen) > 5000:
+            seen.popitem(last=False)
+
+    parsed = linq.parse_inbound(event)
+    if not parsed:
+        return JSONResponse({"ok": True, "ignored": True})
+
+    phone, text = parsed
+    background.add_task(_reply_by_text, request.app, phone, text)
+    return JSONResponse({"ok": True})
+
+
+async def _reply_by_text(app: FastAPI, phone: str, text: str) -> None:
+    try:
+        reply = await handle_message(app.state.store, phone, text, "sms")
+    except Exception:
+        log.exception("brain failed for inbound message")
+        return
+    await linq.send_text(app.state.client, app.state.settings, phone, reply)
+
+
+@app.get("/api/turns")
+async def turns(request: Request, limit: int = 100) -> dict:
+    limit = max(1, min(limit, 500))
+    rows = await request.app.state.store.list_turns(limit)
+    return {"turns": [redact_turn(r) for r in rows]}
+
+
+def _visits_label(visits: int | None) -> str:
+    if visits is None:
+        return "Visit counter unavailable"
+    return f"{visits:,} visit" + ("" if visits == 1 else "s")
+
+
+@app.get("/", response_class=HTMLResponse)
+async def home(request: Request) -> HTMLResponse:
+    try:
+        visits = await request.app.state.store.increment_visits()
+    except Exception:
+        log.exception("visit counter failed")
+        visits = None
+    number = request.app.state.settings.linq_number
+    sms_href = f"sms:{number}?&body=START" if number else "#"
+    page = (
+        PAGE.replace("{{SMS_HREF}}", html.escape(sms_href, quote=True))
+        .replace("{{NUMBER}}", html.escape(number or "not set"))
+        .replace("{{VISITS}}", _visits_label(visits))
+    )
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
