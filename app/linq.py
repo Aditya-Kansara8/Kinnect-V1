@@ -12,6 +12,7 @@ from typing import Any
 
 import httpx
 
+from .bots import is_bot_phone
 from .config import Settings
 
 log = logging.getLogger("kinnect.linq")
@@ -71,6 +72,9 @@ def parse_inbound(event: dict[str, Any]) -> tuple[str, str] | None:
 async def send_text(client: httpx.AsyncClient, settings: Settings, to: str, text: str) -> bool:
     """POST /v3/messages. The request has no `from`: Linq reuses the existing chat,
     so the reply goes out on the same line the person texted (LINQ_NUMBER)."""
+    if is_bot_phone(to):
+        log.info("Not texting a +1-555 demo bot")
+        return False
     if not settings.linq_enabled:
         log.warning("LINQ_API_TOKEN is not set; reply not sent")
         return False

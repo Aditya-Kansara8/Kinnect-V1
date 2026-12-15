@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from . import linq
+from .bots import is_bot_phone
 from .brain import handle_message
 from .config import load_settings
 from .llm import LLM
@@ -133,7 +134,8 @@ async def _reply_by_text(app: FastAPI, phone: str, text: str) -> None:
     except Exception:
         log.exception("brain failed for inbound message")
         return
-    await linq.send_text(app.state.client, app.state.settings, phone, result.reply)
+    if not is_bot_phone(phone):  # demo bots are never texted
+        await linq.send_text(app.state.client, app.state.settings, phone, result.reply)
     if result.followup:
         await _run_followup(app, result.followup)
 

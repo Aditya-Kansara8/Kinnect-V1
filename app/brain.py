@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
+from .bots import is_bot_phone
 from .events import parse_event
 from .llm import LLM, profile_text
 from .matching import rank
@@ -237,6 +238,9 @@ async def notify_matches(
 
     async def one(other: dict[str, Any]) -> bool:
         async with gate:
+            # Demo bots match like anyone else but are never texted.
+            if is_bot_phone(other.get("phone")):
+                return False
             # Claim first: the unique pair and the hourly cap are enforced atomically.
             if not await store.claim_notification(other["id"], newcomer["id"], NOTIFY_MAX_PER_HOUR):
                 return False

@@ -10,6 +10,7 @@ create table if not exists public.people (
 );
 
 alter table public.people add column if not exists id            uuid not null default gen_random_uuid();
+alter table public.people add column if not exists name          text;   -- only set for demo bots ("Bot 1"...)
 alter table public.people add column if not exists source        text not null default 'sms';     -- sms | web
 alter table public.people add column if not exists step          text;   -- event | role | interests | wants | ready | waiting (null = greet again)
 alter table public.people add column if not exists event_key     text;   -- normalised: luma:<slug>, url:<host/path>, name:<words>
