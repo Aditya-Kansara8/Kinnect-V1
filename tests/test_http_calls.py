@@ -134,3 +134,20 @@ def test_embedding_with_wrong_dim_is_dropped():
     llm = LLM(Settings("", "", "", "", "", "", embed_dim=1536))
     llm.client = Emb()
     assert run(llm.embed("x")) is None
+
+
+def test_supabase_claim_notification_rpc():
+    calls = []
+
+    def handler(request: httpx.Request):
+        calls.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(200, json=len(calls) == 1)
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            s = SupabaseStore("https://x.supabase.co", "key", c)
+            return await s.claim_notification("a", "b", 3), await s.claim_notification("a", "b", 3)
+
+    assert run(go()) == (True, False)
+    assert calls[0] == ("/rest/v1/rpc/claim_match_notification",
+                        {"p_person_id": "a", "p_matched_person_id": "b", "p_max_per_hour": 3})

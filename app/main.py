@@ -66,11 +66,32 @@ async def health() -> dict:
     return {"status": "ok"}
 
 
+def _deliverer(app: FastAPI):
+    """Heads-up texts: SMS profiles get a Linq text. Browser-test profiles only
+    ever match other browser tests, and nothing is texted for them; the
+    heads-up is recorded in the turns log."""
+
+    async def deliver(phone: str, source: str, text: str) -> None:
+        if source == "sms":
+            await linq.send_text(app.state.client, app.state.settings, phone, text)
+
+    return deliver
+
+
+async def _run_followup(app: FastAPI, followup) -> None:
+    try:
+        await followup(_deliverer(app))
+    except Exception:
+        log.exception("match notifications failed")
+
+
 @app.post("/api/brain", response_model=BrainOut)
-async def brain(body: BrainIn, request: Request) -> BrainOut:
+async def brain(body: BrainIn, request: Request, background: BackgroundTasks) -> BrainOut:
     session = body.phone if WEB_ID_RE.match(body.phone) else "web-tester"
-    reply = await handle_message(request.app.state.store, request.app.state.llm, session, body.text, "web")
-    return BrainOut(reply=reply)
+    result = await handle_message(request.app.state.store, request.app.state.llm, session, body.text, "web")
+    if result.followup:
+        background.add_task(_run_followup, request.app, result.followup)
+    return BrainOut(reply=result.reply)
 
 
 @app.post("/incoming")
@@ -108,11 +129,13 @@ async def incoming(request: Request, background: BackgroundTasks) -> JSONRespons
 
 async def _reply_by_text(app: FastAPI, phone: str, text: str) -> None:
     try:
-        reply = await handle_message(app.state.store, app.state.llm, phone, text, "sms")
+        result = await handle_message(app.state.store, app.state.llm, phone, text, "sms")
     except Exception:
         log.exception("brain failed for inbound message")
         return
-    await linq.send_text(app.state.client, app.state.settings, phone, reply)
+    await linq.send_text(app.state.client, app.state.settings, phone, result.reply)
+    if result.followup:
+        await _run_followup(app, result.followup)
 
 
 @app.get("/api/turns")

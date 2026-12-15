@@ -5,18 +5,31 @@ Steps, stored in people.step:
   role       -> waiting for what they do
   interests  -> waiting for their interests
   wants      -> waiting for who they want to meet tonight
-  ready      -> profile built; YES sends their top 3
+  ready      -> profile built and has matches; YES / MATCHES sends their top 3
+  waiting    -> profile built, nobody fits yet; texted when someone who fits joins
+
+When someone finishes, everyone already finished at the same event who matches
+them (score >= 0.2) gets a heads-up text, at most once per pair and at most
+3 per person per hour.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import re
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Awaitable, Callable
 
 from .events import parse_event
 from .llm import LLM, profile_text
 from .matching import rank
-from .store import Store
+from .store import FINISHED_STEPS, NOTIFY_MAX_PER_HOUR, Store
+
+log = logging.getLogger("kinnect.brain")
+
+# deliver(phone, source, text): sends a text that isn't a direct reply.
+Deliver = Callable[[str, str, str], Awaitable[None]]
 
 # First message: no links (a link in a first text raises carrier flagging risk).
 GREETING = "Hey! I'm Kinnect. Which event are you going to? Send the Luma link or the name."
@@ -24,20 +37,32 @@ ASK_EVENT_AGAIN = "Which event are you going to? Send the Luma link or the name.
 ASK_ROLE = "Got it. What do you do?"
 ASK_INTERESTS = "Nice. What are you into? A few interests is perfect."
 ASK_WANTS = "Last one: who do you want to meet tonight?"
-NUDGE = "Text YES for your top 3 matches, or RESET to start over."
-NO_MATCHES = "No matches at {event} yet. Text YES later and I'll check again."
+NUDGE = "Text MATCHES for your top 3, or RESET to start over."
+FIRST_AT_EVENT = "You're one of the first at {event}! I'll text you as soon as someone who fits joins."
+STILL_WAITING = "No one who fits at {event} yet. I'll text you as soon as someone does."
+NOT_DONE = "Almost there. {question}"
+HEADS_UP = "New match at {event}: {role}, {reason}. Reply MATCHES to see your list."
 
 MAX_ANSWER = 500
 CANDIDATE_LIMIT = 200
 YES_WORDS = {
     "yes", "y", "yeah", "yea", "yep", "yup", "sure", "ok", "okay", "please",
-    "top 3", "top3", "matches", "match", "go", "send", "send them", "show me",
+    "top 3", "top3", "match", "go", "send", "send them", "show me",
 }
+QUESTIONS = {"event": ASK_EVENT_AGAIN, "role": ASK_ROLE, "interests": ASK_INTERESTS, "wants": ASK_WANTS}
+NOTIFY_CONCURRENCY = 5
+
+
+@dataclass
+class Result:
+    reply: str
+    # Run after the reply has gone out: heads-up texts to existing matches.
+    followup: Callable[[Deliver], Awaitable[None]] | None = None
 
 
 def you_are_in(count: int, event: str) -> str:
     if count == 0:
-        return f"You're in! No one at {event} matches you yet. Text YES later and I'll check again."
+        return FIRST_AT_EVENT.format(event=event)
     if count == 1:
         return f"You're in! 1 person at {event} matches you. Want your match?"
     top = "your top 3" if count >= 3 else f"your top {count}"
@@ -58,13 +83,18 @@ def is_yes(text: str) -> bool:
     return t in YES_WORDS or t.startswith("yes")
 
 
-async def handle_message(store: Store, llm: LLM, phone: str, text: str, source: str) -> str:
-    """Record the inbound text, decide the reply, record it, and return it."""
+async def handle_message(store: Store, llm: LLM, phone: str, text: str, source: str) -> Result:
+    """Record the inbound text, decide the reply, record it, and return it.
+
+    The caller sends `reply`, then awaits `followup(deliver)` if there is one.
+    """
     text = (text or "").strip()[:MAX_ANSWER]
     await store.log_turn(phone, "in", text, source)
-    reply = await _decide(store, llm, phone, text, source)
-    await store.log_turn(phone, "out", reply, source)
-    return reply
+    result = await _decide(store, llm, phone, text, source)
+    if isinstance(result, str):
+        result = Result(result)
+    await store.log_turn(phone, "out", result.reply, source)
+    return result
 
 
 def _blank(phone: str, source: str) -> dict[str, Any]:
@@ -86,7 +116,7 @@ def _blank(phone: str, source: str) -> dict[str, Any]:
     }
 
 
-async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) -> str:
+async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) -> str | Result:
     person = await store.get_person(phone)
     command = re.sub(r"[^a-z]", "", text.lower())
 
@@ -96,6 +126,12 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
         return GREETING
 
     step = person["step"]
+    finished = step in FINISHED_STEPS
+
+    if command == "matches":
+        if finished:
+            return await _top_three(store, llm, person)
+        return NOT_DONE.format(question=QUESTIONS.get(step, ASK_EVENT_AGAIN))
 
     if step == "event":
         event = parse_event(text)
@@ -140,10 +176,18 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
                 "step": "ready",
             }
         )
-        matches = await _ranked(store, {**person, **profile})
-        return you_are_in(len(matches), person.get("event_label") or "your event")
+        me = {**person, **profile}
+        matches = await _ranked(store, me)
+        if not matches:
+            await store.upsert_person({"phone": phone, "step": "waiting"})
+        reply = you_are_in(len(matches), me.get("event_label") or "your event")
 
-    # step == "ready"
+        async def followup(deliver: Deliver) -> None:
+            await notify_matches(store, llm, me, matches, deliver)
+
+        return Result(reply, followup if matches else None)
+
+    # Finished: "ready" or "waiting".
     if is_yes(text):
         return await _top_three(store, llm, person)
     return NUDGE
@@ -155,12 +199,63 @@ async def _ranked(store: Store, me: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
+    """Their current top 3, or however many exist."""
     event = me.get("event_label") or "your event"
     top = (await _ranked(store, me))[:3]
     if not top:
-        return NO_MATCHES.format(event=event)
+        return STILL_WAITING.format(event=event)
+    if me.get("step") == "waiting":
+        await store.upsert_person({"phone": me["phone"], "step": "ready"})
     lines = await llm.why_lines(me, top)
     out = [f"Your top {len(top)} at {event}:" if len(top) > 1 else f"Your match at {event}:"]
     for i, (m, why) in enumerate(zip(top, lines), start=1):
         out.append(f"{i}. {display_role(m.get('role') or '')}: {why}")
     return "\n".join(out)
+
+
+def _reason_fragment(line: str) -> str:
+    """'You both love climate.' -> 'you both love climate' (fits after a comma)."""
+    line = line.strip().rstrip(".!?;: ")
+    if len(line) > 1 and line[0].isupper() and line[1].islower():
+        line = line[0].lower() + line[1:]
+    return line
+
+
+async def notify_matches(
+    store: Store, llm: LLM, newcomer: dict[str, Any], matches: list[dict[str, Any]], deliver: Deliver
+) -> int:
+    """Text each existing match about the newcomer. Returns how many were sent.
+
+    Scores are symmetric (role fit averages both directions; tag overlap and
+    cosine similarity are symmetric), so the newcomer's matches are exactly the
+    existing people who match the newcomer. match_people already limits them to
+    finished profiles at the same event from the same source (sms or web).
+    """
+    event = newcomer.get("event_label") or "your event"
+    source = newcomer.get("source") or "sms"
+    gate = asyncio.Semaphore(NOTIFY_CONCURRENCY)
+
+    async def one(other: dict[str, Any]) -> bool:
+        async with gate:
+            # Claim first: the unique pair and the hourly cap are enforced atomically.
+            if not await store.claim_notification(other["id"], newcomer["id"], NOTIFY_MAX_PER_HOUR):
+                return False
+            reason = (await llm.why_lines(other, [newcomer]))[0]
+            text = HEADS_UP.format(
+                event=event, role=display_role(newcomer.get("role") or ""), reason=_reason_fragment(reason)
+            )
+            if other.get("step") == "waiting":
+                await store.upsert_person({"phone": other["phone"], "step": "ready"})
+            await store.log_turn(other["phone"], "out", text, source)
+            try:
+                await deliver(other["phone"], source, text)
+            except Exception:
+                log.exception("heads-up delivery failed")
+                return False
+            return True
+
+    results = await asyncio.gather(*(one(m) for m in matches), return_exceptions=True)
+    for r in results:
+        if isinstance(r, Exception):
+            log.error("heads-up failed: %s", type(r).__name__)
+    return sum(r is True for r in results)

@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import datetime, timezone
-from typing import Any, Protocol
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable, Protocol
 
 import httpx
 
 from .matching import cosine
 
 # Columns a candidate needs for scoring and for the "why" line.
-MATCH_FIELDS = ("id", "role", "tags", "wants_roles", "what_they_do", "interests_raw")
+MATCH_FIELDS = ("id", "phone", "step", "role", "tags", "wants_roles", "what_they_do", "interests_raw")
+# Steps of a finished profile. "waiting" = finished, nobody fit yet.
+FINISHED_STEPS = ("ready", "waiting")
+NOTIFY_MAX_PER_HOUR = 3
 PERSON_COLUMNS = (
     "id,phone,step,source,event_key,event_label,event_link,"
     "what_they_do,interests_raw,wants_raw,role,tags,wants_roles"
@@ -27,14 +30,17 @@ class Store(Protocol):
     async def get_person(self, phone: str) -> dict[str, Any] | None: ...
     async def upsert_person(self, row: dict[str, Any]) -> None: ...
     async def match_people(self, person_id: str, event: str, limit: int) -> list[dict[str, Any]]: ...
+    async def claim_notification(self, person_id: str, matched_person_id: str, max_per_hour: int) -> bool: ...
     async def log_turn(self, phone: str, direction: str, text: str, source: str) -> None: ...
     async def list_turns(self, limit: int) -> list[dict[str, Any]]: ...
     async def increment_visits(self) -> int: ...
 
 
 class MemoryStore:
-    def __init__(self) -> None:
+    def __init__(self, clock: Callable[[], datetime] | None = None) -> None:
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.people: dict[str, dict[str, Any]] = {}
+        self.notifications: list[dict[str, Any]] = []
         self.turns: list[dict[str, Any]] = []
         self.visits = 0
         self._lock = asyncio.Lock()
@@ -58,13 +64,27 @@ class MemoryStore:
                 p["id"] != person_id
                 and p.get("event_key") == event
                 and p.get("source") == me.get("source")
-                and p.get("step") == "ready"
+                and p.get("step") in FINISHED_STEPS
             ):
                 row = {k: p.get(k) for k in MATCH_FIELDS}
                 row["similarity"] = cosine(me.get("embedding"), p.get("embedding"))
                 out.append(row)
         out.sort(key=lambda r: r["similarity"], reverse=True)
         return out[:limit]
+
+    async def claim_notification(self, person_id: str, matched_person_id: str, max_per_hour: int) -> bool:
+        """Same rules as claim_match_notification in supabase/schema.sql."""
+        async with self._lock:
+            now = self.clock()
+            mine = [n for n in self.notifications if n["person_id"] == person_id]
+            if any(n["matched_person_id"] == matched_person_id for n in mine):
+                return False
+            if sum(n["sent_at"] > now - timedelta(hours=1) for n in mine) >= max_per_hour:
+                return False
+            self.notifications.append(
+                {"person_id": person_id, "matched_person_id": matched_person_id, "sent_at": now}
+            )
+            return True
 
     async def log_turn(self, phone: str, direction: str, text: str, source: str) -> None:
         self.turns.append(
@@ -128,6 +148,19 @@ class SupabaseStore:
         )
         r.raise_for_status()
         return r.json()
+
+    async def claim_notification(self, person_id: str, matched_person_id: str, max_per_hour: int) -> bool:
+        r = await self.client.post(
+            f"{self.rest}/rpc/claim_match_notification",
+            json={
+                "p_person_id": person_id,
+                "p_matched_person_id": matched_person_id,
+                "p_max_per_hour": max_per_hour,
+            },
+            headers=self.headers,
+        )
+        r.raise_for_status()
+        return r.json() is True
 
     async def log_turn(self, phone: str, direction: str, text: str, source: str) -> None:
         r = await self.client.post(

@@ -109,9 +109,9 @@ def test_questionnaire_steps_and_saved_row(client):
     replies = onboard(client, "web-aaaaaa", "https://lu.ma/demo-night?tk=1", "founder building climate software",
                       "climate, b2b saas", "investors")
     assert replies[:4] == [GREETING, ASK_ROLE, ASK_INTERESTS, ASK_WANTS]
-    assert replies[4] == "You're in! No one at lu.ma/demo-night matches you yet. Text YES later and I'll check again."
+    assert replies[4] == "You're one of the first at lu.ma/demo-night! I'll text you as soon as someone who fits joins."
     row = client.app_state.store.people["web-aaaaaa"]
-    assert row["step"] == "ready"
+    assert row["step"] == "waiting"
     assert row["event_key"] == "luma:demo-night"
     assert row["what_they_do"] == "founder building climate software"
     assert row["interests_raw"] == "climate, b2b saas"
@@ -160,7 +160,8 @@ def test_sms_and_web_profiles_never_match(client):
     onboard(client, "web-inv002", "Demo Night", "climate vc partner")
     for t in ("hi", "Demo Night", "founder building climate software", "x", "y"):
         assert text_in(client, "+14155550100", t).status_code == 200
-    assert client.sent[-1][1].startswith("You're in! No one at Demo Night")
+    assert client.sent[-1][1].startswith("You're one of the first at Demo Night")
+    assert client.app_state.store.notifications == []  # the web investor was never pinged
 
 
 def test_incoming_replies_via_linq_and_ignores_outbound(client):

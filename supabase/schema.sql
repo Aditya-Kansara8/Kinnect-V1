@@ -11,7 +11,7 @@ create table if not exists public.people (
 
 alter table public.people add column if not exists id            uuid not null default gen_random_uuid();
 alter table public.people add column if not exists source        text not null default 'sms';     -- sms | web
-alter table public.people add column if not exists step          text;   -- event | role | interests | wants | ready (null = greet again)
+alter table public.people add column if not exists step          text;   -- event | role | interests | wants | ready | waiting (null = greet again)
 alter table public.people add column if not exists event_key     text;   -- normalised: luma:<slug>, url:<host/path>, name:<words>
 alter table public.people add column if not exists event_label   text;   -- what we show back, e.g. lu.ma/abc
 alter table public.people add column if not exists event_link    text;
@@ -63,12 +63,16 @@ as $$
 $$;
 
 -- match_people ----------------------------------------------------------------
--- Closest finished profiles at the same event, by cosine similarity.
--- Browser-test profiles only match other browser tests, and texters only texters.
--- The server then re-ranks with role fit and tag overlap.
-create or replace function public.match_people(person_id uuid, event text, match_limit int default 50)
+-- Closest finished profiles ("ready" or "waiting") at the same event, by cosine
+-- similarity. Browser-test profiles only match browser tests, and texters only
+-- texters. The server then re-ranks with role fit and tag overlap.
+-- Dropped first because the returned columns changed (phone and step added).
+drop function if exists public.match_people(uuid, text, int);
+create function public.match_people(person_id uuid, event text, match_limit int default 50)
 returns table (
   id            uuid,
+  phone         text,
+  step          text,
   role          text,
   tags          text[],
   wants_roles   text[],
@@ -81,6 +85,8 @@ stable
 as $$
   select
     p.id,
+    p.phone,
+    p.step,
     p.role,
     p.tags,
     p.wants_roles,
@@ -91,11 +97,54 @@ as $$
   join public.people p
     on p.event_key = match_people.event
    and p.source = me.source
-   and p.step = 'ready'
+   and p.step in ('ready', 'waiting')
    and p.id <> me.id
   where me.id = match_people.person_id
   order by p.embedding <=> me.embedding asc nulls last
   limit greatest(1, least(coalesce(match_limit, 50), 500));
+$$;
+
+-- match_notifications ---------------------------------------------------------
+-- One row per heads-up text: person_id was told about matched_person_id.
+create table if not exists public.match_notifications (
+  id                 bigint generated always as identity primary key,
+  person_id          uuid not null references public.people (id) on delete cascade,
+  matched_person_id  uuid not null references public.people (id) on delete cascade,
+  sent_at            timestamptz not null default now(),
+  unique (person_id, matched_person_id)
+);
+create index if not exists match_notifications_recent_idx
+  on public.match_notifications (person_id, sent_at desc);
+
+-- Claim the right to send one heads-up. Returns false if this pair was already
+-- notified, or if the person already got p_max_per_hour heads-ups in the last
+-- hour. The per-person lock makes the check and the insert one atomic step.
+create or replace function public.claim_match_notification(
+  p_person_id uuid,
+  p_matched_person_id uuid,
+  p_max_per_hour int default 3
+)
+returns boolean
+language plpgsql
+as $$
+declare
+  inserted int;
+begin
+  perform pg_advisory_xact_lock(hashtextextended(p_person_id::text, 0));
+
+  if (
+    select count(*) from public.match_notifications
+    where person_id = p_person_id and sent_at > now() - interval '1 hour'
+  ) >= p_max_per_hour then
+    return false;
+  end if;
+
+  insert into public.match_notifications (person_id, matched_person_id)
+  values (p_person_id, p_matched_person_id)
+  on conflict (person_id, matched_person_id) do nothing;
+  get diagnostics inserted = row_count;
+  return inserted = 1;
+end;
 $$;
 
 -- Lock it down: the app uses the service role key on the server only, and the
@@ -103,7 +152,10 @@ $$;
 alter table public.people   enable row level security;
 alter table public.turns    enable row level security;
 alter table public.counters enable row level security;
+alter table public.match_notifications enable row level security;
 revoke execute on function public.increment_visits() from public, anon, authenticated;
 grant execute on function public.increment_visits() to service_role;
 revoke execute on function public.match_people(uuid, text, int) from public, anon, authenticated;
 grant execute on function public.match_people(uuid, text, int) to service_role;
+revoke execute on function public.claim_match_notification(uuid, uuid, int) from public, anon, authenticated;
+grant execute on function public.claim_match_notification(uuid, uuid, int) to service_role;

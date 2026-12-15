@@ -11,9 +11,10 @@ Text Kinnect, answer four quick questions, and get the 3 people at your event yo
 | `role` | "Nice. What are you into? A few interests is perfect." | `what_they_do` |
 | `interests` | "Last one: who do you want to meet tonight?" | `interests_raw` |
 | `wants` | "You're in! X people at <event> match you. Want your top 3?" | `wants_raw`, then the profile |
-| `ready` | On YES: the top 3, one line each on why | — |
+| `ready` | On YES or MATCHES: their top 3 (or however many exist), one line each on why | — |
+| `waiting` | Nobody fit when they finished: "You're one of the first at <event>! I'll text you as soon as someone who fits joins." | — |
 
-`RESET` starts over at any point. The first message never contains a link: a link in a first text raises the risk of the line being flagged.
+`RESET` starts over at any point. `MATCHES` re-sends the current top 3 at any time after finishing. The first message never contains a link: a link in a first text raises the risk of the line being flagged.
 
 **Events.** A Luma link (`lu.ma/x` or `luma.com/x`, with or without `?tk=`) becomes `luma:x`. Another link becomes `url:host/path`, and a typed name becomes `name:lowercased words`. People only match when their keys are equal, so a link and a typed name for the same event don't match yet.
 
@@ -31,7 +32,13 @@ score = 0.5 × role fit + 0.3 × tag overlap + 0.2 × vector similarity
 
 A person "matches you" at a score of 0.2 or more (`MATCH_MIN_SCORE`). On YES, the LLM writes one line per match. Matches are shown by role and reason only; no phone numbers or contact details are shared.
 
-**Test data stays separate.** Browser-tester profiles only match other browser-tester profiles, and texters only match texters.
+**Live match notifications.** When someone finishes, everyone already finished at the same event who scores 0.2 or more with them gets a text: "New match at <event>: <role>, <one-line reason>. Reply MATCHES to see your list." Scores are symmetric, so this is the same set as the newcomer's own matches. A waiting person who gets one moves to `ready`. The newcomer's reply is sent first, and the heads-ups follow.
+
+- **No duplicates:** each (person, matched person) pair is notified at most once. This is a unique pair in `match_notifications`.
+- **Hourly cap:** each person gets at most 3 heads-ups per rolling hour (`NOTIFY_MAX_PER_HOUR`). Heads-ups over the cap are skipped, not queued, and those matches still show up under MATCHES.
+- **Atomic checks:** `claim_match_notification()` checks the pair and the cap and records the claim in one locked step, before the text is sent. If a text fails to send, that pair isn't retried.
+
+**Test data stays separate.** Browser-tester profiles only match and notify other browser-tester profiles, and texters only match texters. A browser tester's heads-ups are recorded in the turns log instead of being texted.
 
 **Without an LLM key.** If `LLM_API_KEY` is missing or the provider fails, the flow keeps working. Answers are used as written, and there's no vector similarity.
 
@@ -64,7 +71,7 @@ Set these on Render. Never commit them.
 
 ## Setup
 
-1. **Supabase:** run `supabase/schema.sql` in the SQL editor. It's safe to re-run, and it upgrades a v1 database in place. People who signed up under v1 get the new greeting on their next text.
+1. **Supabase:** run `supabase/schema.sql` in the SQL editor after every change to it. It's safe to re-run and upgrades older databases in place. People who signed up under v1 get the new greeting on their next text.
 2. **Render:** create it as a Blueprint from this repo and fill in the variables above.
 3. **Linq:** create a webhook subscription that points at `https://<app>.onrender.com/incoming?version=2026-02-03` for `message.received`, and put its secret in `LINQ_WEBHOOK_SECRET`.
 
