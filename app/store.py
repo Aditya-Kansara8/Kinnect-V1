@@ -12,12 +12,15 @@ import httpx
 from .matching import cosine
 
 # Columns a candidate needs for scoring and for the "why" line.
-MATCH_FIELDS = ("id", "phone", "step", "role", "tags", "wants_roles", "what_they_do", "interests_raw")
+MATCH_FIELDS = (
+    "id", "phone", "step", "name", "title", "company",
+    "role", "tags", "wants_roles", "what_they_do", "interests_raw",
+)
 # Steps of a finished profile. "waiting" = finished, nobody fit yet.
 FINISHED_STEPS = ("ready", "waiting")
 NOTIFY_MAX_PER_HOUR = 3
 PERSON_COLUMNS = (
-    "id,phone,step,source,event_key,event_label,event_link,"
+    "id,phone,step,source,event_key,event_label,event_link,name,title,company,asking,"
     "what_they_do,interests_raw,wants_raw,role,tags,wants_roles"
 )
 

@@ -14,10 +14,10 @@ Bob Example,Product designer,Studio Y,ux,figma,film,engineers
 Cy Example,ML engineer,Lab Z,ai,pytorch,chess,founders
 """
 
-PROFILES.update({
-    "Angel investor at Fund X": ("investor", ["climate", "ai", "saas"], ["founder"]),
-    "Product designer at Studio Y": ("designer", ["art", "ux", "typography"], ["engineer"]),
-    "ML engineer at Lab Z": ("ml engineer", ["ai", "climate", "robotics"], ["founder"]),
+PROFILES.update({  # keyed by title, like FakeLLM
+    "Angel investor": ("investor", ["climate", "ai", "saas"], ["founder"]),
+    "Product designer": ("designer", ["art", "ux", "typography"], ["engineer"]),
+    "ML engineer": ("ml engineer", ["ai", "climate", "robotics"], ["founder"]),
 })
 
 
@@ -49,7 +49,10 @@ def test_loader_is_rerunnable_and_names_bots(client, tmp_path):
     assert {b["event_label"] for b in bots} == {"Merry Shipmas"}
     assert {b["step"] for b in bots} == {"ready"} and {b["source"] for b in bots} == {"sms"}
     assert bots[0]["role"] == "investor" and bots[0]["embedding"] == [0.9, 0.1, 0]
-    assert bots[0]["profile_text"] == "Role: investor. Interests: climate, ai, saas. Wants to meet: founder."
+    assert [(b["title"], b["company"]) for b in bots] == [
+        ("Angel investor", "Fund X"), ("Product designer", "Studio Y"), ("ML engineer", "Lab Z")]
+    assert bots[0]["profile_text"] == (
+        "Role: investor. Title: Angel investor at Fund X. Interests: climate, ai, saas. Wants to meet: founder.")
 
 
 def test_bots_match_real_texters_but_are_never_texted(client, tmp_path, monkeypatch):
@@ -58,15 +61,15 @@ def test_bots_match_real_texters_but_are_never_texted(client, tmp_path, monkeypa
     asyncio.run(load_bots(client.app_state.store, FakeLLM(), read_rows(p)))
 
     phone = "+14155550188"
-    for t in ("hi", "Merry Shipmas", "founder building climate software", "climate", "investors"):
+    for t in ("hi", "Merry Shipmas", "Sam", "founder building climate software", "Acme", "climate", "investors"):
         text_in(client, phone, t)
     # Investor bot (both-way fit) and ML engineer bot (one-way) match the real founder.
     assert client.sent[-1] == (phone, "You're in! 2 people at Merry Shipmas match you. Want your top 2?")
     text_in(client, phone, "MATCHES")
     assert client.sent[-1][1].splitlines() == [
         "Your top 2 at Merry Shipmas:",
-        "1. Investor (demo): why-investor",
-        "2. ML engineer (demo): why-ml engineer",
+        "1. Bot 1, Angel investor at Fund X (demo): why-investor",
+        "2. Bot 3, ML engineer at Lab Z (demo): why-ml engineer",
     ]
     assert all(not is_bot_phone(to) for to, _ in client.sent)
     assert client.app_state.store.notifications == []  # no heads-up claimed for bots
@@ -79,9 +82,11 @@ def test_building_column_goes_into_what_they_do(tmp_path):
 
 
 def test_real_people_get_no_demo_tag():
-    from app.brain import display_role
+    from app.people import describe, display_role
     assert display_role("ml engineer", "+14155550100") == "ML engineer"
     assert display_role("ml engineer", "+1-555-0102") == "ML engineer (demo)"
+    # A bot loaded before titles existed still reads clearly.
+    assert describe({"phone": "+1-555-0102", "name": "Bot 3", "role": "ml engineer"}) == "Bot 3, ML engineer (demo)"
 
 
 def test_send_text_refuses_bot_numbers():

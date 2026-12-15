@@ -8,11 +8,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import brain, linq
-from app.brain import ASK_INTERESTS, ASK_ROLE, ASK_WANTS, GREETING, NUDGE
+from app.brain import ASK_COMPANY, ASK_INTERESTS, ASK_NAME, ASK_WANTS, GREETING, NUDGE
 
 SECRET = "whsec_" + base64.b64encode(b"k" * 32).decode()
 
-# Deterministic stand-in for the LLM: role/tags/wants come from the answers,
+# Deterministic stand-in for the LLM: role/tags/wants come from the title,
 # embeddings are 3-dim so tests can control similarity.
 PROFILES = {
     "founder building climate software": ("founder", ["climate", "saas", "ai"], ["investor"]),
@@ -29,7 +29,8 @@ class FakeLLM:
 
     async def extract_profile(self, answers):
         self.extract_calls += 1
-        role, tags, wants = PROFILES[answers["what_they_do"]]
+        self.last_answers = answers
+        role, tags, wants = {k.lower(): v for k, v in PROFILES.items()}[answers["title"].lower()]
         return {"role": role, "tags": tags, "wants_roles": wants}
 
     async def embed(self, text):
@@ -96,9 +97,9 @@ def web(client, sid, text):
     return client.post("/api/brain", json={"text": text, "phone": sid}).json()["reply"]
 
 
-def onboard(client, sid, event, does, interests="stuff", wants="people"):
-    replies = [web(client, sid, t) for t in ("hi", event, does, interests, wants)]
-    return replies
+def onboard(client, sid, event, title, interests="stuff", wants="people", name="Sam", company="Acme"):
+    """Browser-tester walk through the whole questionnaire. `title` picks the fake LLM profile."""
+    return [web(client, sid, t) for t in ("hi", event, name, title, company, interests, wants)]
 
 
 def test_health(client):
@@ -107,17 +108,26 @@ def test_health(client):
 
 def test_questionnaire_steps_and_saved_row(client):
     replies = onboard(client, "web-aaaaaa", "https://lu.ma/demo-night?tk=1", "founder building climate software",
-                      "climate, b2b saas", "investors")
-    assert replies[:4] == [GREETING, ASK_ROLE, ASK_INTERESTS, ASK_WANTS]
-    assert replies[4] == "You're one of the first at lu.ma/demo-night! I'll text you as soon as someone who fits joins."
+                      "climate, b2b saas", "investors", name="I'm Priya Shah", company="at Ledgerly")
+    assert replies[:6] == [
+        GREETING, ASK_NAME, "Nice to meet you, Priya! What's your current title?", ASK_COMPANY, ASK_INTERESTS, ASK_WANTS,
+    ]
+    assert replies[6] == "You're one of the first at lu.ma/demo-night! I'll text you as soon as someone who fits joins."
     row = client.app_state.store.people["web-aaaaaa"]
     assert row["step"] == "waiting"
     assert row["event_key"] == "luma:demo-night"
-    assert row["what_they_do"] == "founder building climate software"
+    assert (row["name"], row["title"], row["company"]) == ("Priya Shah", "Founder building climate software", "Ledgerly")
+    assert row["what_they_do"] == "Founder building climate software at Ledgerly"
+    assert client.app_state.llm.last_answers["title"] == "Founder building climate software"
     assert row["interests_raw"] == "climate, b2b saas"
     assert row["wants_raw"] == "investors"
     assert row["role"] == "founder" and row["tags"] == ["climate", "saas", "ai"] and row["wants_roles"] == ["investor"]
-    assert row["embedding"] == [1, 0, 0] and row["profile_text"].startswith("Role: founder.")
+    assert row["embedding"] == [1, 0, 0]
+    assert row["profile_text"] == (
+        "Role: founder. Title: Founder building climate software at Ledgerly. "
+        "Interests: climate, saas, ai. Wants to meet: investor."
+    )
+    assert "Priya" not in row["profile_text"]
     assert client.app_state.llm.extract_calls == 1
 
 
@@ -132,13 +142,14 @@ def test_reset_starts_over(client):
     assert web(client, "web-resetx", "reset") == GREETING
     row = client.app_state.store.people["web-resetx"]
     assert row["step"] == "event" and row["role"] is None and row["embedding"] is None
-    assert web(client, "web-resetx", "Other Event") == ASK_ROLE
+    assert row["name"] is None and row["title"] is None and row["company"] is None
+    assert web(client, "web-resetx", "Other Event") == ASK_NAME
 
 
 def test_matching_counts_and_top_three(client):
     ev = "lu.ma/demo"
-    onboard(client, "web-inv001", ev, "climate vc partner")
-    onboard(client, "web-ml0001", ev, "ml engineer at a startup")
+    onboard(client, "web-inv001", ev, "climate vc partner", name="Priya Shah", company="Ledgerly")
+    onboard(client, "web-ml0001", ev, "ml engineer at a startup", name="Ravi", company="Lab Z")
     onboard(client, "web-des001", ev, "product designer")
     onboard(client, "web-other1", "lu.ma/other", "climate vc partner")  # different event
 
@@ -149,16 +160,16 @@ def test_matching_counts_and_top_three(client):
     top = web(client, "web-fnd001", "yes")
     assert top.splitlines() == [
         "Your top 2 at lu.ma/demo:",
-        "1. Investor: why-investor",
-        "2. ML engineer: why-ml engineer",
+        "1. Priya, Climate vc partner at Ledgerly: why-investor",
+        "2. Ravi, Ml engineer at a startup at Lab Z: why-ml engineer",
     ]
-    assert "web-" not in top
+    assert "web-" not in top and "Shah" not in top
     assert web(client, "web-fnd001", "what?") == NUDGE
 
 
 def test_sms_and_web_profiles_never_match(client):
     onboard(client, "web-inv002", "Demo Night", "climate vc partner")
-    for t in ("hi", "Demo Night", "founder building climate software", "x", "y"):
+    for t in ("hi", "Demo Night", "Sam", "founder building climate software", "Acme", "x", "y"):
         assert text_in(client, "+14155550100", t).status_code == 200
     assert client.sent[-1][1].startswith("You're one of the first at Demo Night")
     assert client.app_state.store.notifications == []  # the web investor was never pinged
@@ -195,9 +206,11 @@ def test_turns_are_redacted(client):
     text_in(client, "+14155550100", "hi")
     web(client, "web-redact1", "hi")
     web(client, "web-redact1", "Demo")
+    web(client, "web-redact1", "Zanele Okonkwo")  # the name step: logged as [name]
     web(client, "web-redact1", "I'm Priya Shah, call +1 415 555 0199")
     body = json.dumps(client.get("/api/turns").json())
     assert "4155550100" not in body and "Priya" not in body and "555 0199" not in body
+    assert "Zanele" not in body and "Okonkwo" not in body
     assert "web-redact1" not in body
 
 

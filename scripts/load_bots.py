@@ -112,14 +112,17 @@ async def load_bots(
 
         answers = answers_for(row)
         # Same steps as a real signup finishing the questionnaire (app/brain.py).
-        profile = await llm.extract_profile({"event": event_label, **answers})
-        summary = profile_text(profile)
+        title, company = _field(row, "role") or None, _field(row, "company") or None
+        profile = await llm.extract_profile({"event": event_label, "title": title or "", "company": company or "", **answers})
+        summary = profile_text(profile, title=title, company=company)
         embedding = await llm.embed(summary)
         if embedding is None:
             no_embedding += 1
         record: dict[str, Any] = {
             "phone": phone,
             "name": name,
+            "title": title,
+            "company": company,
             "source": "sms",  # same pool as real texters
             "step": "ready",
             "event_key": event_key,

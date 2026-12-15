@@ -2,7 +2,9 @@
 
 Steps, stored in people.step:
   event      -> waiting for the event (Luma link or name)
-  role       -> waiting for what they do
+  name       -> waiting for their name
+  title      -> waiting for their current title
+  company    -> waiting for their company
   interests  -> waiting for their interests
   wants      -> waiting for who they want to meet tonight
   ready      -> profile built and has matches; YES / MATCHES sends their top 3
@@ -11,6 +13,10 @@ Steps, stored in people.step:
 When someone finishes, everyone already finished at the same event who matches
 them (score >= 0.2) gets a heads-up text, at most once per pair and at most
 3 per person per hour.
+
+People who finished before names existed are asked for name, title and company
+the next time they text (people.asking tracks which one), then their profile is
+rebuilt. They stay matchable meanwhile. A legacy "role" step jumps to "name".
 """
 
 from __future__ import annotations
@@ -25,6 +31,7 @@ from .bots import is_bot_phone
 from .events import parse_event
 from .llm import LLM, profile_text
 from .matching import rank
+from .people import ACRONYMS, clean_company, clean_name, clean_title, describe, display_role, first_name  # noqa: F401
 from .store import FINISHED_STEPS, NOTIFY_MAX_PER_HOUR, Store
 
 log = logging.getLogger("kinnect.brain")
@@ -35,14 +42,20 @@ Deliver = Callable[[str, str, str], Awaitable[None]]
 # First message: no links (a link in a first text raises carrier flagging risk).
 GREETING = "Hey! I'm Kinnect. Which event are you going to? Send the Luma link or the name."
 ASK_EVENT_AGAIN = "Which event are you going to? Send the Luma link or the name."
-ASK_ROLE = "Got it. What do you do?"
+ASK_NAME = "Got it. What's your name?"
+ASK_TITLE = "Nice to meet you, {first}! What's your current title?"
+ASK_TITLE_PLAIN = "What's your current title?"
+ASK_COMPANY = "And which company are you at?"
+ASK_NAME_AGAIN = "Sorry, what's your name?"
+UPDATE_NAME = "Quick update: Kinnect now shows names. What's your name?"
+UPDATE_DONE = "Thanks, you're all set. Text MATCHES for your top 3."
 ASK_INTERESTS = "Nice. What are you into? A few interests is perfect."
 ASK_WANTS = "Last one: who do you want to meet tonight?"
 NUDGE = "Text MATCHES for your top 3, or RESET to start over."
 FIRST_AT_EVENT = "You're one of the first at {event}! I'll text you as soon as someone who fits joins."
 STILL_WAITING = "No one who fits at {event} yet. I'll text you as soon as someone does."
 NOT_DONE = "Almost there. {question}"
-HEADS_UP = "New match at {event}: {role}, {reason}. Reply MATCHES to see your list."
+HEADS_UP = "New match at {event}: {who}, {reason}. Reply MATCHES to see your list."
 
 MAX_ANSWER = 500
 CANDIDATE_LIMIT = 200
@@ -50,7 +63,14 @@ YES_WORDS = {
     "yes", "y", "yeah", "yea", "yep", "yup", "sure", "ok", "okay", "please",
     "top 3", "top3", "match", "go", "send", "send them", "show me",
 }
-QUESTIONS = {"event": ASK_EVENT_AGAIN, "role": ASK_ROLE, "interests": ASK_INTERESTS, "wants": ASK_WANTS}
+QUESTIONS = {
+    "event": ASK_EVENT_AGAIN,
+    "name": "What's your name?",
+    "title": ASK_TITLE_PLAIN,
+    "company": ASK_COMPANY,
+    "interests": ASK_INTERESTS,
+    "wants": ASK_WANTS,
+}
 NOTIFY_CONCURRENCY = 5
 
 
@@ -59,6 +79,9 @@ class Result:
     reply: str
     # Run after the reply has gone out: heads-up texts to existing matches.
     followup: Callable[[Deliver], Awaitable[None]] | None = None
+    # What to write to the turns log instead of the real text (names are redacted).
+    log_inbound: str | None = None
+    log_reply: str | None = None
 
 
 def you_are_in(count: int, event: str) -> str:
@@ -68,18 +91,6 @@ def you_are_in(count: int, event: str) -> str:
         return f"You're in! 1 person at {event} matches you. Want your match?"
     top = "your top 3" if count >= 3 else f"your top {count}"
     return f"You're in! {count} people at {event} match you. Want {top}?"
-
-
-ACRONYMS = {"ai", "ml", "vc", "ux", "ui", "pm", "ceo", "cto", "cfo", "coo", "cmo", "vp", "hr", "gtm", "qa", "llm"}
-
-
-def display_role(role: str, phone: str | None = None) -> str:
-    """Role as shown in texts. Demo bots get a "(demo)" tag so nobody mistakes
-    one for a real person; the stored role and matching are unchanged."""
-    words = [w.upper() if w.lower() in ACRONYMS else w for w in role.strip().split()]
-    text = " ".join(words) or "Fellow attendee"
-    text = text[:1].upper() + text[1:]
-    return f"{text} (demo)" if is_bot_phone(phone) else text
 
 
 def is_yes(text: str) -> bool:
@@ -93,11 +104,12 @@ async def handle_message(store: Store, llm: LLM, phone: str, text: str, source: 
     The caller sends `reply`, then awaits `followup(deliver)` if there is one.
     """
     text = (text or "").strip()[:MAX_ANSWER]
-    await store.log_turn(phone, "in", text, source)
     result = await _decide(store, llm, phone, text, source)
     if isinstance(result, str):
         result = Result(result)
-    await store.log_turn(phone, "out", result.reply, source)
+    inbound = text if result.log_inbound is None else result.log_inbound
+    await store.log_turn(phone, "in", inbound, source)
+    await store.log_turn(phone, "out", result.reply if result.log_reply is None else result.log_reply, source)
     return result
 
 
@@ -109,6 +121,10 @@ def _blank(phone: str, source: str) -> dict[str, Any]:
         "event_key": None,
         "event_label": None,
         "event_link": None,
+        "name": None,
+        "title": None,
+        "company": None,
+        "asking": None,
         "what_they_do": None,
         "interests_raw": None,
         "wants_raw": None,
@@ -132,6 +148,10 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
     step = person["step"]
     finished = step in FINISHED_STEPS
 
+    # Signed up before names existed: collect name, title, company, then rebuild.
+    if finished and not is_bot_phone(phone) and (person.get("asking") or _missing_identity(person)):
+        return await _update_identity(store, llm, person, text, command)
+
     if command == "matches":
         if finished:
             return await _top_three(store, llm, person)
@@ -143,15 +163,39 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
             return ASK_EVENT_AGAIN
         key, label, link = event
         await store.upsert_person(
-            {"phone": phone, "event_key": key, "event_label": label, "event_link": link, "step": "role"}
+            {"phone": phone, "event_key": key, "event_label": label, "event_link": link, "step": "name"}
         )
-        return ASK_ROLE
+        return ASK_NAME
+
+    if step == "role":  # legacy step from before names: ask for the name instead
+        await store.upsert_person({"phone": phone, "step": "name"})
+        return UPDATE_NAME
 
     if not text:
-        return {"role": ASK_ROLE, "interests": ASK_INTERESTS, "wants": ASK_WANTS}.get(step, NUDGE)
+        return QUESTIONS.get(step, NUDGE) if not finished else NUDGE
 
-    if step == "role":
-        await store.upsert_person({"phone": phone, "what_they_do": text, "step": "interests"})
+    if step == "name":
+        name = clean_name(text)
+        if not name:
+            return Result(ASK_NAME_AGAIN, log_inbound="[name]")
+        await store.upsert_person({"phone": phone, "name": name, "step": "title"})
+        return _asked_title(name)
+
+    if step == "title":
+        title = clean_title(text)
+        if not title:
+            return ASK_TITLE_PLAIN
+        await store.upsert_person({"phone": phone, "title": title, "step": "company"})
+        return ASK_COMPANY
+
+    if step == "company":
+        company = clean_company(text)
+        if not company:
+            return ASK_COMPANY
+        title = person.get("title") or ""
+        await store.upsert_person(
+            {"phone": phone, "company": company, "what_they_do": f"{title} at {company}", "step": "interests"}
+        )
         return ASK_INTERESTS
 
     if step == "interests":
@@ -160,27 +204,9 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
 
     if step == "wants":
         person = {**person, "wants_raw": text}
-        profile = await llm.extract_profile(
-            {
-                "event": person.get("event_label") or "",
-                "what_they_do": person.get("what_they_do") or "",
-                "interests": person.get("interests_raw") or "",
-                "wants": text,
-            }
-        )
-        summary = profile_text(profile)
-        embedding = await llm.embed(summary)
-        await store.upsert_person(
-            {
-                "phone": phone,
-                "wants_raw": text,
-                **profile,
-                "profile_text": summary,
-                "embedding": embedding,
-                "step": "ready",
-            }
-        )
-        me = {**person, **profile}
+        fields = await _build_profile(llm, person)
+        await store.upsert_person({"phone": phone, "wants_raw": text, **fields, "step": "ready"})
+        me = {**person, **fields}
         matches = await _ranked(store, me)
         if not matches:
             await store.upsert_person({"phone": phone, "step": "waiting"})
@@ -195,6 +221,86 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
     if is_yes(text):
         return await _top_three(store, llm, person)
     return NUDGE
+
+
+async def _build_profile(llm: LLM, person: dict[str, Any]) -> dict[str, Any]:
+    """LLM extraction (title drives role) + embedding of the profile string."""
+    title, company = person.get("title") or "", person.get("company") or ""
+    what = person.get("what_they_do") or (f"{title} at {company}" if title and company else title)
+    profile = await llm.extract_profile(
+        {
+            "event": person.get("event_label") or "",
+            "title": title,
+            "company": company,
+            "what_they_do": what or "",
+            "interests": person.get("interests_raw") or "",
+            "wants": person.get("wants_raw") or "",
+        }
+    )
+    summary = profile_text(profile, title=title, company=company)
+    embedding = await llm.embed(summary)
+    return {**profile, "profile_text": summary, "embedding": embedding}
+
+
+def _asked_title(name: str) -> Result:
+    """Ask for the title by first name, but keep the name out of the turns log."""
+    return Result(
+        ASK_TITLE.format(first=first_name(name)),
+        log_inbound="[name]",
+        log_reply=ASK_TITLE.format(first="[name]"),
+    )
+
+
+def _missing_identity(person: dict[str, Any]) -> bool:
+    return not (person.get("name") and person.get("title") and person.get("company"))
+
+
+async def _update_identity(
+    store: Store, llm: LLM, person: dict[str, Any], text: str, command: str
+) -> str | Result:
+    phone, asking = person["phone"], person.get("asking")
+    if not asking:
+        field = "name" if not person.get("name") else "title" if not person.get("title") else "company"
+        await store.upsert_person({"phone": phone, "asking": field})
+        first = UPDATE_NAME if field == "name" else f"Quick update: {QUESTIONS[field]}"
+        return first
+    if command == "matches" or not text:
+        return f"First, {QUESTIONS[asking][:1].lower()}{QUESTIONS[asking][1:]}"
+
+    if asking == "name":
+        name = clean_name(text)
+        if not name:
+            return Result(ASK_NAME_AGAIN, log_inbound="[name]")
+        updates: dict[str, Any] = {"name": name}
+        reply = ASK_TITLE.format(first=first_name(name))
+        log_inbound: str | None = "[name]"
+        log_reply: str | None = ASK_TITLE.format(first="[name]")
+    elif asking == "title":
+        title = clean_title(text)
+        if not title:
+            return ASK_TITLE_PLAIN
+        updates, reply, log_inbound, log_reply = {"title": title}, ASK_COMPANY, None, None
+    else:
+        company = clean_company(text)
+        if not company:
+            return ASK_COMPANY
+        updates, reply, log_inbound, log_reply = {"company": company}, UPDATE_DONE, None, None
+
+    merged = {**person, **updates}
+    nxt = None if not _missing_identity(merged) else (
+        "name" if not merged.get("name") else "title" if not merged.get("title") else "company"
+    )
+    if nxt is None:
+        merged["what_they_do"] = f"{merged['title']} at {merged['company']}"
+        fields = await _build_profile(llm, merged)
+        await store.upsert_person(
+            {"phone": phone, **updates, "what_they_do": merged["what_they_do"], **fields, "asking": None}
+        )
+        return Result(UPDATE_DONE, log_inbound=log_inbound)
+    await store.upsert_person({"phone": phone, **updates, "asking": nxt})
+    if nxt != {"name": "title", "title": "company"}.get(asking):
+        reply, log_reply = QUESTIONS[nxt], None
+    return Result(reply, log_inbound=log_inbound, log_reply=log_reply)
 
 
 async def _ranked(store: Store, me: dict[str, Any]) -> list[dict[str, Any]]:
@@ -213,7 +319,7 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
     lines = await llm.why_lines(me, top)
     out = [f"Your top {len(top)} at {event}:" if len(top) > 1 else f"Your match at {event}:"]
     for i, (m, why) in enumerate(zip(top, lines), start=1):
-        out.append(f"{i}. {display_role(m.get('role') or '', m.get('phone'))}: {why}")
+        out.append(f"{i}. {describe(m)}: {why}")
     return "\n".join(out)
 
 
@@ -248,9 +354,7 @@ async def notify_matches(
             if not await store.claim_notification(other["id"], newcomer["id"], NOTIFY_MAX_PER_HOUR):
                 return False
             reason = (await llm.why_lines(other, [newcomer]))[0]
-            text = HEADS_UP.format(
-                event=event, role=display_role(newcomer.get("role") or "", newcomer.get("phone")), reason=_reason_fragment(reason)
-            )
+            text = HEADS_UP.format(event=event, who=describe(newcomer), reason=_reason_fragment(reason))
             if other.get("step") == "waiting":
                 await store.upsert_person({"phone": other["phone"], "step": "ready"})
             await store.log_turn(other["phone"], "out", text, source)

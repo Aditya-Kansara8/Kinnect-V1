@@ -7,18 +7,22 @@ Text Kinnect, answer four quick questions, and get the 3 people at your event yo
 | Step (`people.step`) | Kinnect says | Their reply is saved to |
 |---|---|---|
 | *(first text, anything)* | "Hey! I'm Kinnect. Which event are you going to? Send the Luma link or the name." | — |
-| `event` | "Got it. What do you do?" | `event_key`, `event_label`, `event_link` |
-| `role` | "Nice. What are you into? A few interests is perfect." | `what_they_do` |
+| `event` | "Got it. What's your name?" | `event_key`, `event_label`, `event_link` |
+| `name` | "Nice to meet you, <first name>! What's your current title?" | `name` |
+| `title` | "And which company are you at?" | `title` |
+| `company` | "Nice. What are you into? A few interests is perfect." | `company` (and `what_they_do` = "<title> at <company>") |
 | `interests` | "Last one: who do you want to meet tonight?" | `interests_raw` |
 | `wants` | "You're in! X people at <event> match you. Want your top 3?" | `wants_raw`, then the profile |
 | `ready` | On YES or MATCHES: their top 3 (or however many exist), one line each on why | — |
 | `waiting` | Nobody fit when they finished: "You're one of the first at <event>! I'll text you as soon as someone who fits joins." | — |
 
+In top-3 lists and "New match" texts, people are shown by first name, title and company, e.g. "1. Priya, ML Engineer at Ledgerly: <reason>". Phone numbers are never shown, and names are logged as `[name]` in `/api/turns`. People who signed up before names existed are shown by role. The next time they text, they're asked for name, title and company (tracked in `people.asking`), and their profile is then rebuilt. They stay matchable meanwhile. Demo bots show as "Bot N, <title> at <company> (demo)".
+
 `RESET` starts over at any point. `MATCHES` re-sends the current top 3 at any time after finishing. The first message never contains a link: a link in a first text raises the risk of the line being flagged.
 
 **Events.** A Luma link (`lu.ma/x` or `luma.com/x`, with or without `?tk=`) becomes `luma:x`. Another link becomes `url:host/path`, and a typed name becomes `name:lowercased words`. People only match when their keys are equal, so a link and a typed name for the same event don't match yet.
 
-**Profile.** After the last answer, all four answers go to the LLM once. It returns JSON with `role`, 3 to 6 `tags` and `wants_roles`, which are saved to the row. The string `Role: … Interests: … Wants to meet: …` is embedded and stored in `people.embedding` (pgvector).
+**Profile.** After the last answer, the answers go to the LLM once, with the title as the main input for `role`. It returns JSON with `role`, 3 to 6 `tags` and `wants_roles`, which are saved to the row. The string `Role: … Title: <title> at <company>. Interests: … Wants to meet: …` is embedded and stored in `people.embedding` (pgvector).
 
 **Matching.** `match_people(person_id, event, match_limit)` in Postgres returns finished profiles at the same event with their cosine similarity. The server then scores each one:
 

@@ -14,9 +14,9 @@ PROFILES.update({
 VECTORS.update({"artist": [0, 1, 0]})
 
 
-def finish(client, phone, does, event="lu.ma/demo"):
-    """Text the whole questionnaire as an SMS user."""
-    for t in ("hi", event, does, "things", "people"):
+def finish(client, phone, does, event="lu.ma/demo", name="Sam", company="Acme"):
+    """Text the whole questionnaire as an SMS user. `does` is the title."""
+    for t in ("hi", event, name, does, company, "things", "people"):
         assert text_in(client, phone, t).status_code == 200
 
 
@@ -42,10 +42,11 @@ def test_first_person_at_event_waits(client):
 
 def test_waiting_person_is_pinged_when_someone_who_fits_joins(client):
     finish(client, "+10000000001", "founder building climate software", event="lu.ma/new")
-    finish(client, "+10000000002", "angel investor", event="lu.ma/new")
+    finish(client, "+10000000002", "angel investor", event="lu.ma/new", name="Dana Cho", company="Fund X")
     assert heads_ups(client, "+10000000001") == [
-        "New match at lu.ma/new: Investor, why-investor. Reply MATCHES to see your list."
+        "New match at lu.ma/new: Dana, Angel investor at Fund X, why-investor. Reply MATCHES to see your list."
     ]
+    assert "+10000000002" not in heads_ups(client, "+10000000001")[0]
     assert client.app_state.store.people["+10000000001"]["step"] == "ready"
     assert texts_to(client, "+10000000002")[-1] == "You're in! 1 person at lu.ma/new matches you. Want your match?"
 
@@ -58,13 +59,14 @@ def test_eleventh_person_matches_two_of_ten(client):
         finish(client, phone, does)
     client.sent.clear()
 
-    finish(client, "+10000000299", "founder building climate software")
+    finish(client, "+10000000299", "founder building climate software", name="Grace Liu", company="Tabletalk")
 
     pinged = sorted({p for p, t in client.sent if t.startswith("New match at")})
     assert pinged == ["+10000000201", "+10000000202"]
     for phone in pinged:
         assert heads_ups(client, phone) == [
-            "New match at lu.ma/demo: Founder, why-founder. Reply MATCHES to see your list."
+            "New match at lu.ma/demo: Grace, Founder building climate software at Tabletalk, why-founder. "
+            "Reply MATCHES to see your list."
         ]
     assert texts_to(client, "+10000000299")[-1] == "You're in! 2 people at lu.ma/demo match you. Want your top 2?"
 
@@ -73,7 +75,7 @@ def test_eleventh_person_matches_two_of_ten(client):
     assert texts_to(client, "+10000000299")[-1].splitlines()[0] == "Your top 2 at lu.ma/demo:"
     # And the investors can pull their list right away.
     text_in(client, "+10000000201", "matches")
-    assert "Founder: why-founder" in texts_to(client, "+10000000201")[-1]
+    assert "1. Grace, Founder building climate software at Tabletalk: why-founder" in texts_to(client, "+10000000201")[-1]
 
 
 def test_same_pair_is_never_pinged_twice(client):
@@ -104,17 +106,17 @@ def test_matches_before_finishing_reasks_current_question(client):
     text_in(client, "+10000000601", "hi")
     text_in(client, "+10000000601", "lu.ma/demo")
     text_in(client, "+10000000601", "MATCHES")
-    assert texts_to(client, "+10000000601")[-1] == "Almost there. Got it. What do you do?"
-    assert client.app_state.store.people["+10000000601"]["step"] == "role"
+    assert texts_to(client, "+10000000601")[-1] == "Almost there. What's your name?"
+    assert client.app_state.store.people["+10000000601"]["step"] == "name"
 
 
 def test_web_testers_only_notify_web_testers(client):
     web = lambda sid, t: client.post("/api/brain", json={"text": t, "phone": sid}).json()["reply"]
     finish(client, "+10000000701", "angel investor")
-    for t in ("hi", "lu.ma/demo", "angel investor", "x", "y"):
+    for t in ("hi", "lu.ma/demo", "Ann", "angel investor", "Fund", "x", "y"):
         web("web-investor1", t)
     client.sent.clear()
-    for t in ("hi", "lu.ma/demo", "founder building climate software", "x", "y"):
+    for t in ("hi", "lu.ma/demo", "Bo", "founder building climate software", "Co", "x", "y"):
         reply = web("web-founder01", t)
     assert reply == "You're in! 1 person at lu.ma/demo matches you. Want your match?"
     assert client.sent == []  # nothing texted to anyone

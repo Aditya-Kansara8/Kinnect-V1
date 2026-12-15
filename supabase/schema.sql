@@ -10,9 +10,12 @@ create table if not exists public.people (
 );
 
 alter table public.people add column if not exists id            uuid not null default gen_random_uuid();
-alter table public.people add column if not exists name          text;   -- only set for demo bots ("Bot 1"...)
+alter table public.people add column if not exists name          text;   -- as they typed it; bots are "Bot 1"...
+alter table public.people add column if not exists title         text;   -- current title, e.g. ML Engineer
+alter table public.people add column if not exists company       text;
+alter table public.people add column if not exists asking        text;   -- name | title | company while updating an older profile
 alter table public.people add column if not exists source        text not null default 'sms';     -- sms | web
-alter table public.people add column if not exists step          text;   -- event | role | interests | wants | ready | waiting (null = greet again)
+alter table public.people add column if not exists step          text;   -- event | name | title | company | interests | wants | ready | waiting (null = greet again)
 alter table public.people add column if not exists event_key     text;   -- normalised: luma:<slug>, url:<host/path>, name:<words>
 alter table public.people add column if not exists event_label   text;   -- what we show back, e.g. lu.ma/abc
 alter table public.people add column if not exists event_link    text;
@@ -67,13 +70,16 @@ $$;
 -- Closest finished profiles ("ready" or "waiting") at the same event, by cosine
 -- similarity. Browser-test profiles only match browser tests, and texters only
 -- texters. The server then re-ranks with role fit and tag overlap.
--- Dropped first because the returned columns changed (phone and step added).
+-- Dropped first because the returned columns change between versions.
 drop function if exists public.match_people(uuid, text, int);
 create function public.match_people(person_id uuid, event text, match_limit int default 50)
 returns table (
   id            uuid,
   phone         text,
   step          text,
+  name          text,
+  title         text,
+  company       text,
   role          text,
   tags          text[],
   wants_roles   text[],
@@ -88,6 +94,9 @@ as $$
     p.id,
     p.phone,
     p.step,
+    p.name,
+    p.title,
+    p.company,
     p.role,
     p.tags,
     p.wants_roles,
