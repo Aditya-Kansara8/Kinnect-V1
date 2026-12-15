@@ -3,56 +3,359 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kinnect</title>
+<title>Kinnect · Meet the right people at your next event, over text</title>
+<meta name="description" content="Text START, answer six quick questions, and get the 3 people at your event you should meet. No app, no signup.">
+<meta name="theme-color" content="#0a0b10">
 <style>
-  :root { color-scheme: light dark; --ink:#16181d; --muted:#5d6470; --line:#e3e5ea; --bg:#fafaf8; --card:#fff; --accent:#1f6feb; }
-  @media (prefers-color-scheme: dark) { :root { --ink:#eceef2; --muted:#9aa1ad; --line:#2b2f37; --bg:#111317; --card:#181b21; --accent:#4c8dff; } }
+  :root {
+    --bg: #0a0b10;
+    --bg-2: #10121a;
+    --card: #141722;
+    --card-2: #1a1e2b;
+    --line: #262b3b;
+    --ink: #eef0f6;
+    --muted: #9aa1b5;
+    --faint: #6b7287;
+    --accent: #8b7bff;
+    --accent-ink: #0a0b10;
+    --accent-soft: rgba(139, 123, 255, .14);
+    --radius: 20px;
+    --shadow: 0 20px 60px rgba(0, 0, 0, .45);
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
-  main { max-width:560px; margin:0 auto; padding:48px 20px 32px; }
-  h1 { font-size:2rem; margin:0 0 8px; letter-spacing:-0.02em; }
-  .lede { margin:0 0 28px; color:var(--muted); font-size:1.1rem; }
-  .start { display:inline-block; background:var(--accent); color:#fff; text-decoration:none; font-weight:600; padding:14px 28px; border-radius:999px; font-size:1.05rem; }
-  .start:focus-visible, button:focus-visible, input:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
-  .hint { color:var(--muted); font-size:.9rem; margin:10px 0 40px; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; }
-  h2 { font-size:1rem; margin:0 0 4px; }
-  .sub { color:var(--muted); font-size:.9rem; margin:0 0 14px; }
-  #log { display:flex; flex-direction:column; gap:8px; min-height:60px; margin-bottom:14px; }
-  .bubble { max-width:85%; padding:8px 12px; border-radius:16px; white-space:pre-wrap; word-wrap:break-word; }
-  .in { align-self:flex-end; background:var(--accent); color:#fff; }
-  .out { align-self:flex-start; background:var(--line); }
-  form { display:flex; gap:8px; }
-  input { flex:1; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); font:inherit; }
-  button { padding:10px 16px; border:0; border-radius:10px; background:var(--ink); color:var(--bg); font:inherit; font-weight:600; cursor:pointer; }
-  button[disabled] { opacity:.5; cursor:default; }
-  .reset { background:none; color:var(--muted); padding:0; font-weight:400; font-size:.85rem; margin-top:10px; text-decoration:underline; }
-  footer { color:var(--muted); font-size:.85rem; margin-top:28px; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+  .wrap { width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* Nav */
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; font-size: 1.1rem; text-decoration: none; }
+  .brand-mark { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); }
+  .nav-link { color: var(--muted); text-decoration: none; font-size: .95rem; }
+  .nav-link:hover { color: var(--ink); }
+
+  /* Hero */
+  .hero { position: relative; padding: 56px 0 72px; text-align: center; isolation: isolate; }
+  .glow {
+    position: absolute; z-index: -1; inset: -120px -20% auto; height: 620px; pointer-events: none;
+    background:
+      radial-gradient(closest-side at 50% 45%, rgba(139, 123, 255, .38), transparent 70%),
+      radial-gradient(closest-side at 30% 30%, rgba(139, 123, 255, .16), transparent 70%),
+      radial-gradient(closest-side at 72% 38%, rgba(139, 123, 255, .14), transparent 70%);
+    filter: blur(20px);
+  }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px;
+    border: 1px solid var(--line); background: rgba(20, 23, 34, .7); color: var(--muted); font-size: .85rem;
+  }
+  .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+  h1 {
+    font-size: clamp(2.3rem, 7vw, 4.2rem); line-height: 1.04; letter-spacing: -.035em;
+    margin: 22px auto 18px; max-width: 15ch; font-weight: 750;
+  }
+  h1 .hl { color: var(--accent); }
+  .lede { color: var(--muted); font-size: clamp(1.05rem, 2.4vw, 1.2rem); max-width: 34rem; margin: 0 auto 34px; }
+  .cta {
+    display: inline-flex; align-items: center; gap: 10px; padding: 16px 30px; border-radius: 999px;
+    background: var(--accent); color: var(--accent-ink); text-decoration: none; font-weight: 700; font-size: 1.08rem;
+    box-shadow: 0 10px 40px rgba(139, 123, 255, .35); transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .cta:hover { transform: translateY(-2px); box-shadow: 0 14px 50px rgba(139, 123, 255, .5); }
+  .hero-actions { display: flex; flex-direction: column; align-items: center; gap: 32px; }
+  .hero-cta { display: flex; flex-direction: column; align-items: center; }
+  .qr-card { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .qr-link { display: block; padding: 10px; border-radius: 18px; background: #fff; box-shadow: 0 10px 40px rgba(139, 123, 255, .25); transition: transform .15s ease; }
+  .qr-link:hover { transform: translateY(-2px); }
+  .qr-link svg { display: block; width: 148px; height: 148px; shape-rendering: crispEdges; }
+  .qr-card figcaption { color: var(--muted); font-size: .88rem; }
+  .number-row { margin-top: 18px; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: .95rem; }
+  .number { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; letter-spacing: .01em; user-select: all; }
+  .copy {
+    display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--card);
+    color: var(--muted); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .85rem; cursor: pointer;
+  }
+  .copy:hover { color: var(--ink); border-color: #3a4057; }
+
+  /* Sections */
+  section { padding: 64px 0; }
+  .kicker { color: var(--accent); font-weight: 600; font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 10px; }
+  h2 { font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.15; letter-spacing: -.025em; margin: 0 0 12px; }
+  .section-lede { color: var(--muted); margin: 0 0 32px; max-width: 38rem; font-size: 1.05rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+
+  /* Works everywhere */
+  .apps { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 18px; padding: 36px 24px; }
+  .apps p { margin: 0; color: var(--muted); }
+  .apps h2 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.6rem); }
+  .badges { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+    background: var(--bg-2); border: 1px solid var(--line); font-size: .92rem; font-weight: 500;
+  }
+  .badge svg { color: var(--accent); }
+
+  /* Steps */
+  .steps { display: grid; gap: 16px; grid-template-columns: 1fr; counter-reset: step; }
+  .step { padding: 26px; position: relative; }
+  .step-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .icon { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+  .step-num { font-size: .85rem; color: var(--faint); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .step h3 { margin: 0 0 8px; font-size: 1.15rem; letter-spacing: -.01em; }
+  .step p { margin: 0; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .chip { font-size: .8rem; padding: 3px 10px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); color: var(--muted); }
+  code, kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; padding: 2px 8px;
+    border-radius: 7px; background: var(--card-2); border: 1px solid var(--line); color: var(--ink);
+  }
+
+  /* Showcase: phone + commands */
+  .showcase { display: grid; gap: 40px; grid-template-columns: 1fr; align-items: center; }
+  .phone {
+    width: min(340px, 100%); margin: 0 auto; border-radius: 44px; padding: 12px;
+    background: linear-gradient(160deg, #2a2f42, #11131b); box-shadow: var(--shadow), inset 0 0 0 1px #343a50;
+  }
+  .screen { border-radius: 34px; background: #07080c; overflow: hidden; }
+  .phone-bar { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 0 12px; border-bottom: 1px solid #191c27; }
+  .notch { width: 92px; height: 24px; border-radius: 999px; background: #000; margin-bottom: 6px; }
+  .avatar { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .phone-bar span { font-size: .8rem; color: var(--muted); }
+  .thread { display: flex; flex-direction: column; gap: 7px; padding: 16px 12px 20px; font-size: .86rem; line-height: 1.4; }
+  .msg { max-width: 82%; padding: 8px 12px; border-radius: 18px; white-space: pre-line; }
+  .msg.me { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
+  .msg.them { align-self: flex-start; background: #1c2030; color: var(--ink); border-bottom-left-radius: 6px; }
+  .msg.match { max-width: 92%; }
+  .msg.match b { font-weight: 650; }
+  .gap { align-self: center; font-size: .75rem; color: var(--faint); padding: 4px 0; }
+
+  .commands { display: grid; gap: 12px; }
+  .command { display: flex; gap: 16px; align-items: flex-start; padding: 18px 20px; }
+  .command .keys { display: flex; gap: 6px; flex-wrap: wrap; min-width: 116px; }
+  .command p { margin: 0; color: var(--muted); }
+  .command strong { color: var(--ink); font-weight: 600; display: block; }
+
+  .privacy { display: flex; gap: 14px; align-items: flex-start; padding: 20px 22px; margin-top: 18px; background: var(--accent-soft); border-color: rgba(139, 123, 255, .35); }
+  .privacy svg { color: var(--accent); flex: none; margin-top: 2px; }
+  .privacy p { margin: 0; }
+
+  /* Browser demo (logic unchanged) */
+  .demo { max-width: 620px; margin: 0 auto; padding: 26px; }
+  .demo h2 { font-size: 1.5rem; margin-bottom: 4px; }
+  .demo .sub { color: var(--muted); margin: 0 0 18px; }
+  #log { display: flex; flex-direction: column; gap: 8px; min-height: 80px; max-height: 420px; overflow-y: auto; margin-bottom: 16px; padding: 4px 2px; }
+  .bubble { max-width: 85%; padding: 9px 13px; border-radius: 18px; white-space: pre-wrap; word-wrap: break-word; font-size: .95rem; }
+  .bubble.in { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
+  .bubble.out { align-self: flex-start; background: var(--card-2); border-bottom-left-radius: 6px; }
+  #tester { display: flex; gap: 8px; }
+  #msg {
+    flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px;
+    background: var(--bg-2); color: var(--ink); font: inherit;
+  }
+  #msg::placeholder { color: var(--faint); }
+  #send { padding: 12px 20px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+  #send[disabled] { opacity: .5; cursor: default; }
+  .reset { background: none; border: 0; color: var(--muted); padding: 0; font: inherit; font-size: .88rem; margin-top: 12px; text-decoration: underline; cursor: pointer; }
+  .reset:hover { color: var(--ink); }
+
+  footer { border-top: 1px solid var(--line); margin-top: 40px; padding: 28px 0 40px; color: var(--faint); font-size: .9rem; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+
+  /* Fade-in on scroll (only when JS runs and motion is OK) */
+  .js .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s ease; }
+  .js .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .js .reveal { opacity: 1; transform: none; transition: none; } }
+
+  @media (min-width: 760px) {
+    .hero { padding: 80px 0 96px; }
+    .hero-actions { flex-direction: row; justify-content: center; gap: 48px; }
+    .hero-cta { align-items: flex-start; }
+    .hero-cta .number-row { justify-content: flex-start; }
+    section { padding: 84px 0; }
+    .steps { grid-template-columns: repeat(3, 1fr); }
+    .showcase { grid-template-columns: 1fr 1.05fr; gap: 64px; }
+    .apps { flex-direction: row; justify-content: space-between; text-align: left; padding: 30px 34px; }
+    .badges { justify-content: flex-end; }
+  }
 </style>
+<script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
+
+<header class="wrap">
+  <nav aria-label="Main">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 0-.01M16 12a4 4 0 1 0 0-.01"/></svg>
+      </span>
+      Kinnect
+    </a>
+    <a class="nav-link" href="#try">Try it in the browser</a>
+  </nav>
+</header>
+
 <main>
-  <h1>Kinnect</h1>
-  <p class="lede">Text Kinnect, answer four quick questions about your event and you, and get the 3 people there you should meet.</p>
+  <div class="hero">
+    <div class="glow" aria-hidden="true"></div>
+    <div class="wrap">
+      <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Matchmaking for events, over text</span>
+      <h1>Meet the right people at your next event, <span class="hl">over text.</span></h1>
+      <p class="lede">Answer six quick questions and get the 3 people there you should meet, each with a reason why.</p>
+      <div class="hero-actions">
+      <div class="hero-cta">
+      <a class="cta" href="{{SMS_HREF}}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>
+        Text START
+      </a>
+      <div class="number-row">
+        <span>or text START to <span class="number" id="number" data-number="{{NUMBER_RAW}}">{{NUMBER}}</span></span>
+        <button class="copy" id="copy" type="button" aria-label="Copy the number">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+          <span id="copy-label">Copy</span>
+        </button>
+      </div>
+      </div>
+      <figure class="qr-card">
+        <a href="/qr" class="qr-link" aria-label="Open the QR code full screen">{{QR_SVG}}</a>
+        <figcaption>Scan to start on your phone.</figcaption>
+      </figure>
+      </div>
+    </div>
+  </div>
 
-  <a class="start" href="{{SMS_HREF}}">Text START</a>
-  <p class="hint">Opens your messages app to {{NUMBER}}.</p>
+  <div class="wrap reveal">
+    <div class="card apps">
+      <div>
+        <h2>Works in the app you already use</h2>
+        <p>No app to download. No signup. Just text.</p>
+      </div>
+      <div class="badges" role="list">
+        <span class="badge" role="listitem"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.5 3 2 6.8 2 11.5c0 2.6 1.4 4.9 3.6 6.5L5 21l3.6-1.9c1.1.3 2.2.4 3.4.4 5.5 0 10-3.8 10-8.5S17.5 3 12 3z"/></svg>iMessage</span>
+        <span class="badge" role="listitem"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2z"/></svg>Android Messages</span>
+        <span class="badge" role="listitem"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>Any SMS app</span>
+      </div>
+    </div>
+  </div>
 
-  <section aria-labelledby="tester-title">
-    <h2 id="tester-title">Try it in the browser</h2>
-    <p class="sub">Same logic as texting. Nothing is sent to a phone.</p>
-    <div id="log" aria-live="polite"></div>
-    <form id="tester">
-      <label for="msg" class="visually-hidden" style="position:absolute;left:-9999px">Message</label>
-      <input id="msg" autocomplete="off" placeholder="Say hi" maxlength="1000" required>
-      <button id="send" type="submit">Send</button>
-    </form>
-    <button class="reset" id="reset" type="button">Start a new test conversation</button>
+  <section id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <div class="reveal">
+        <p class="kicker">How it works</p>
+        <h2 id="how-title">Three steps from hello to your people.</h2>
+        <p class="section-lede">It takes about a minute, and you can do it in line at the door.</p>
+      </div>
+      <ol class="steps" style="list-style:none;padding:0;margin:0">
+        <li class="card step reveal">
+          <div class="step-top">
+            <span class="icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg></span>
+            <span class="step-num">01</span>
+          </div>
+          <h3>Text START</h3>
+          <p>Send <kbd>START</kbd> (or just “hi”) to Kinnect from your phone.</p>
+        </li>
+        <li class="card step reveal">
+          <div class="step-top">
+            <span class="icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span>
+            <span class="step-num">02</span>
+          </div>
+          <h3>Answer six quick questions</h3>
+          <p>One at a time, right in the thread.</p>
+          <div class="chips"><span class="chip">Event</span><span class="chip">Name</span><span class="chip">Title</span><span class="chip">Company</span><span class="chip">Interests</span><span class="chip">Who you want to meet</span></div>
+        </li>
+        <li class="card step reveal">
+          <div class="step-top">
+            <span class="icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
+            <span class="step-num">03</span>
+          </div>
+          <h3>Get your top 3</h3>
+          <p>Your best matches at the event, each with a one-line reason. When someone new who fits joins, you get a heads-up.</p>
+        </li>
+      </ol>
+    </div>
   </section>
 
-  <footer>{{VISITS}}</footer>
+  <section aria-labelledby="commands-title">
+    <div class="wrap showcase">
+      <div class="phone reveal" role="img" aria-label="Example text conversation with Kinnect that ends with three matches. Demo data.">
+        <div class="screen">
+          <div class="phone-bar"><div class="notch"></div><div class="avatar">K</div><span>Kinnect</span></div>
+          <div class="thread" aria-hidden="true">
+            <div class="msg me">START</div>
+            <div class="msg them">Hey! I'm Kinnect. Which event are you going to? Send the Luma link or the name.</div>
+            <div class="msg me">Merry Shipmas</div>
+            <div class="msg them">Got it. What's your name?</div>
+            <div class="gap">· · · four more quick questions · · ·</div>
+            <div class="msg them">You're in! 6 people at Merry Shipmas match you. Want your top 3?</div>
+            <div class="msg me">yes</div>
+            <div class="msg them match">Your top 3 at Merry Shipmas:
+<b>1. Priya, ML Engineer at Ledgerly:</b> you both work on RAG and play chess
+<b>2. Daniel, Founder at Tabletalk:</b> you're both building voice agents
+<b>3. Mei, Product Designer at Freelance:</b> you both care about DX</div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="reveal">
+          <p class="kicker">Commands</p>
+          <h2 id="commands-title">Three words is all you need.</h2>
+          <p class="section-lede">Text any of these at any time.</p>
+        </div>
+        <div class="commands">
+          <div class="card command reveal">
+            <div class="keys"><kbd>START</kbd><kbd>hi</kbd></div>
+            <p><strong>Begin</strong>Kinnect asks which event you're going to.</p>
+          </div>
+          <div class="card command reveal">
+            <div class="keys"><kbd>MATCHES</kbd></div>
+            <p><strong>See your list again</strong>Your current top 3, updated as people join.</p>
+          </div>
+          <div class="card command reveal">
+            <div class="keys"><kbd>RESET</kbd></div>
+            <p><strong>Start over</strong>Clears your answers so you can redo them.</p>
+          </div>
+        </div>
+        <div class="card privacy reveal">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <p>Your number is never shared. Matches see your first name, title and company only.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="try" aria-labelledby="tester-title">
+    <div class="wrap">
+      <div class="card demo reveal">
+        <h2 id="tester-title">Try it in the browser</h2>
+        <p class="sub">Same logic as texting. Nothing is sent to a phone.</p>
+        <div id="log" aria-live="polite"></div>
+        <form id="tester">
+          <label for="msg" class="sr-only">Message</label>
+          <input id="msg" autocomplete="off" placeholder="Say hi" maxlength="1000" required>
+          <button id="send" type="submit">Send</button>
+        </form>
+        <button class="reset" id="reset" type="button">Start a new test conversation</button>
+      </div>
+    </div>
+  </section>
 </main>
+
+<footer>
+  <div class="wrap">
+    <span>Built at Supabase Builder Day NYC</span>
+    <span id="visits">{{VISITS}}</span>
+  </div>
+</footer>
+
 <script>
+  // Browser demo: same logic as before.
   const log = document.getElementById("log");
   const form = document.getElementById("tester");
   const input = document.getElementById("msg");
@@ -70,6 +373,7 @@
     el.className = "bubble " + cls;
     el.textContent = text;
     log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
   }
 
   form.addEventListener("submit", async (e) => {
@@ -100,6 +404,41 @@
     log.replaceChildren();
     input.focus();
   });
+
+  // Copy the number.
+  const copyBtn = document.getElementById("copy");
+  const copyLabel = document.getElementById("copy-label");
+  copyBtn.addEventListener("click", async () => {
+    const number = document.getElementById("number").dataset.number;
+    try {
+      await navigator.clipboard.writeText(number);
+      copyLabel.textContent = "Copied";
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(document.getElementById("number"));
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      copyLabel.textContent = "Selected";
+    }
+    setTimeout(() => (copyLabel.textContent = "Copy"), 1800);
+  });
+
+  // Fade in on scroll.
+  const reveals = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("in");
+          io.unobserve(entry.target);
+        }
+      }
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+    reveals.forEach((el) => io.observe(el));
+  } else {
+    reveals.forEach((el) => el.classList.add("in"));
+  }
 </script>
 </body>
 </html>

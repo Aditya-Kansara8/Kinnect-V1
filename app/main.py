@@ -27,6 +27,9 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("kinnect")
 
 PAGE = (Path(__file__).parent / "page.html").read_text(encoding="utf-8")
+QR_PAGE = (Path(__file__).parent / "qr.html").read_text(encoding="utf-8")
+# Static QR for sms:+14152945508?&body=START (regenerate with scripts/make_qr.py).
+QR_SVG = (Path(__file__).parent / "static" / "qr-start.svg").read_text(encoding="utf-8")
 WEB_ID_RE = re.compile(r"^web-[A-Za-z0-9-]{6,64}$")
 
 
@@ -147,6 +150,18 @@ async def turns(request: Request, limit: int = 100) -> dict:
     return {"turns": [redact_turn(r) for r in rows]}
 
 
+# Kinnect's Linq number. LINQ_NUMBER overrides it.
+DEFAULT_NUMBER = "+14152945508"
+
+
+def _pretty_number(number: str) -> str:
+    """+14152945508 -> +1 (415) 294-5508; anything else is shown as given."""
+    digits = re.sub(r"\D", "", number)
+    if len(digits) == 11 and digits.startswith("1"):
+        return f"+1 ({digits[1:4]}) {digits[4:7]}-{digits[7:]}"
+    return number
+
+
 def _visits_label(visits: int | None) -> str:
     if visits is None:
         return "Visit counter unavailable"
@@ -160,11 +175,21 @@ async def home(request: Request) -> HTMLResponse:
     except Exception:
         log.exception("visit counter failed")
         visits = None
-    number = request.app.state.settings.linq_number
-    sms_href = f"sms:{number}?&body=START" if number else "#"
+    number = request.app.state.settings.linq_number or DEFAULT_NUMBER
+    sms_href = f"sms:{number}?&body=START"
     page = (
         PAGE.replace("{{SMS_HREF}}", html.escape(sms_href, quote=True))
-        .replace("{{NUMBER}}", html.escape(number or "not set"))
+        .replace("{{NUMBER_RAW}}", html.escape(number, quote=True))
+        .replace("{{NUMBER}}", html.escape(_pretty_number(number)))
         .replace("{{VISITS}}", _visits_label(visits))
+        .replace("{{QR_SVG}}", QR_SVG)
     )
     return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/qr", response_class=HTMLResponse)
+async def qr_page(request: Request) -> HTMLResponse:
+    """Just the big QR code and the number, for printing or a projector."""
+    number = request.app.state.settings.linq_number or DEFAULT_NUMBER
+    page = QR_PAGE.replace("{{QR_SVG}}", QR_SVG).replace("{{NUMBER}}", html.escape(_pretty_number(number)))
+    return HTMLResponse(page)

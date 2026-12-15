@@ -1,0 +1,66 @@
+"""Landing page and /qr page."""
+
+import io
+import re
+from pathlib import Path
+
+import segno
+
+from tests.test_app import client  # noqa: F401 (fixture)
+
+QR_FILE = Path(__file__).resolve().parent.parent / "app" / "static" / "qr-start.svg"
+PAYLOAD = "sms:+14152945508?&body=START"
+
+
+def test_landing_page_sections(client):
+    page = client.get("/").text
+    for text in [
+        "Meet the right people at your next event, <span class=\"hl\">over text.</span>",
+        "Text START",
+        "Works in the app you already use",
+        "iMessage", "Android Messages", "Any SMS app",
+        "No app to download. No signup.",
+        "How it works", "Answer six quick questions", "Get your top 3",
+        "1. Priya, ML Engineer at Ledgerly:</b> you both work on RAG and play chess",
+        "<kbd>MATCHES</kbd>", "<kbd>RESET</kbd>", "<kbd>START</kbd>",
+        "Your number is never shared. Matches see your first name, title and company only.",
+        "Try it in the browser", "Same logic as texting. Nothing is sent to a phone.",
+        "Built at Supabase Builder Day NYC",
+        "Scan to start on your phone.",
+    ]:
+        assert text in page, text
+    # Browser demo hooks the script relies on are all still there.
+    for id_ in ("log", "tester", "msg", "send", "reset"):
+        assert f'id="{id_}"' in page
+    assert "four quick questions" not in page
+    assert "{{" not in page
+
+
+def test_default_number_when_env_unset(client, monkeypatch):
+    from app.config import load_settings
+
+    monkeypatch.delenv("LINQ_NUMBER", raising=False)
+    client.app_state.settings = load_settings()
+    page = client.get("/").text
+    assert 'href="sms:+14152945508?&amp;body=START"' in page
+    assert "+1 (415) 294-5508" in page and 'data-number="+14152945508"' in page
+
+
+def test_qr_page(client):
+    r = client.get("/qr")
+    assert r.status_code == 200
+    assert "Text <span>START</span> to meet people here" in r.text
+    assert "<svg" in r.text and "+1 (" in r.text
+    assert "{{" not in r.text
+
+
+def test_committed_qr_encodes_the_sms_link():
+    """The SVG in the repo is exactly the QR for PAYLOAD (regenerate with scripts/make_qr.py)."""
+    expected = io.BytesIO()
+    segno.make(PAYLOAD, error="m", micro=False).save(
+        expected, kind="svg", scale=1, border=4, dark="#0a0b10", light="#ffffff",
+        xmldecl=False, svgns=True, title="QR code: text START to Kinnect", svgclass="qr",
+        lineclass=None, omitsize=True,
+    )
+    assert QR_FILE.read_bytes() == expected.getvalue()
+    assert re.search(r'viewBox="0 0 37 37"', QR_FILE.read_text())

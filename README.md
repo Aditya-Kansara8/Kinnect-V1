@@ -54,7 +54,8 @@ A person "matches you" at a score of 0.2 or more (`MATCH_MIN_SCORE`). On YES, th
 | `POST /api/brain` | The shared logic. Body: `{"text": "...", "phone": "web-..."}`. Returns `{"reply": "..."}`. Never sends a text. |
 | `GET /api/health` | Returns `{"status": "ok"}`. No auth. |
 | `GET /api/turns` | Message log, with phone numbers replaced by `user-xxxxxxxx` and names, numbers and emails masked. |
-| `GET /` | One line about Kinnect, a START button that opens an SMS to the Linq number, a browser tester and a visit counter. |
+| `GET /` | Landing page with a Text START button and QR code, how it works, commands, the browser tester and a visit counter. |
+| `GET /qr` | Just the big QR code, the number and "Text START to meet people here", for printing or a projector. |
 
 ## Environment variables
 
@@ -63,7 +64,7 @@ Set these on Render. Never commit them.
 | Variable | Purpose |
 |---|---|
 | `LINQ_API_TOKEN` | Linq partner API token. |
-| `LINQ_NUMBER` | Your Linq number in E.164. Used for the START button. |
+| `LINQ_NUMBER` | Your Linq number in E.164. Used for the START button. Defaults to +14152945508. The QR code is a static SVG for +14152945508: if you change the number, run `python scripts/make_qr.py +1...` and commit the new `app/static/qr-start.svg`. |
 | `LINQ_WEBHOOK_SECRET` | The `whsec_...` signing secret of the Linq webhook subscription. |
 | `SUPABASE_URL` | `https://<project>.supabase.co` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service role key. Server-side only. |
