@@ -1,0 +1,83 @@
+"""Server-side scoring: 0.5 role fit + 0.3 tag overlap + 0.2 vector similarity."""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import Any, Iterable
+
+W_ROLE, W_TAGS, W_VECTOR = 0.5, 0.3, 0.2
+# Someone "matches you" when their score clears this bar. Role fit in one
+# direction alone (0.25) is enough; a vague vector resemblance is not.
+MATCH_MIN_SCORE = 0.2
+
+_STOP = {"a", "an", "the", "of", "and", "or", "at", "in", "for", "to", "with", "who", "people", "person", "someone"}
+
+
+def _tokens(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9+#]+", (text or "").lower())
+    out = set()
+    for w in words:
+        if w in _STOP:
+            continue
+        if len(w) > 3 and w.endswith("ies"):
+            w = w[:-3] + "y"
+        elif len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+            w = w[:-1]
+        out.add(w)
+    return out
+
+
+def role_matches(role: str, wanted: Iterable[str]) -> bool:
+    """Does `role` satisfy any of the wanted roles? "ML engineer" satisfies "engineers"."""
+    r = _tokens(role)
+    if not r:
+        return False
+    for want in wanted or []:
+        w = _tokens(want)
+        if w and (w <= r or r <= w):
+            return True
+    return False
+
+
+def role_fit(me: dict[str, Any], other: dict[str, Any]) -> float:
+    """Both ways: 1.0 if each is who the other wants to meet, 0.5 if one way."""
+    a = role_matches(other.get("role") or "", me.get("wants_roles") or [])
+    b = role_matches(me.get("role") or "", other.get("wants_roles") or [])
+    return (a + b) / 2
+
+
+def tag_overlap(a: Iterable[str], b: Iterable[str]) -> float:
+    """Jaccard overlap of normalised tags."""
+    sa = {" ".join(sorted(_tokens(t))) for t in a or []} - {""}
+    sb = {" ".join(sorted(_tokens(t))) for t in b or []} - {""}
+    if not sa or not sb:
+        return 0.0
+    return len(sa & sb) / len(sa | sb)
+
+
+def cosine(a: list[float] | None, b: list[float] | None) -> float:
+    if not a or not b or len(a) != len(b):
+        return 0.0
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    return dot / (na * nb) if na and nb else 0.0
+
+
+def score(me: dict[str, Any], other: dict[str, Any]) -> float:
+    sim = max(0.0, min(1.0, float(other.get("similarity") or 0.0)))
+    return round(
+        W_ROLE * role_fit(me, other)
+        + W_TAGS * tag_overlap(me.get("tags") or [], other.get("tags") or [])
+        + W_VECTOR * sim,
+        4,
+    )
+
+
+def rank(me: dict[str, Any], candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Score every candidate and return those that match, best first."""
+    scored = [{**c, "score": score(me, c)} for c in candidates]
+    scored = [c for c in scored if c["score"] >= MATCH_MIN_SCORE]
+    scored.sort(key=lambda c: (c["score"], c.get("similarity") or 0), reverse=True)
+    return scored

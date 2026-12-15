@@ -33,7 +33,7 @@
 <body>
 <main>
   <h1>Kinnect</h1>
-  <p class="lede">Text START, tell us your event and one line about you, and we'll text you the 3 people there you should meet.</p>
+  <p class="lede">Text Kinnect, answer four quick questions about your event and you, and get the 3 people there you should meet.</p>
 
   <a class="start" href="{{SMS_HREF}}">Text START</a>
   <p class="hint">Opens your messages app to {{NUMBER}}.</p>
@@ -44,7 +44,7 @@
     <div id="log" aria-live="polite"></div>
     <form id="tester">
       <label for="msg" class="visually-hidden" style="position:absolute;left:-9999px">Message</label>
-      <input id="msg" autocomplete="off" placeholder="Type START" maxlength="1000" required>
+      <input id="msg" autocomplete="off" placeholder="Say hi" maxlength="1000" required>
       <button id="send" type="submit">Send</button>
     </form>
     <button class="reset" id="reset" type="button">Start a new test conversation</button>

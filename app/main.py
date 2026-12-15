@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from . import linq
 from .brain import handle_message
 from .config import load_settings
+from .llm import LLM
 from .redact import redact_turn
 from .store import MemoryStore, Store, SupabaseStore
 
@@ -41,6 +42,7 @@ async def lifespan(app: FastAPI):
     app.state.settings = settings
     app.state.client = client
     app.state.store = store
+    app.state.llm = LLM(settings)
     app.state.seen_events = OrderedDict()
     yield
     await client.aclose()
@@ -67,7 +69,7 @@ async def health() -> dict:
 @app.post("/api/brain", response_model=BrainOut)
 async def brain(body: BrainIn, request: Request) -> BrainOut:
     session = body.phone if WEB_ID_RE.match(body.phone) else "web-tester"
-    reply = await handle_message(request.app.state.store, session, body.text, "web")
+    reply = await handle_message(request.app.state.store, request.app.state.llm, session, body.text, "web")
     return BrainOut(reply=reply)
 
 
@@ -106,7 +108,7 @@ async def incoming(request: Request, background: BackgroundTasks) -> JSONRespons
 
 async def _reply_by_text(app: FastAPI, phone: str, text: str) -> None:
     try:
-        reply = await handle_message(app.state.store, phone, text, "sms")
+        reply = await handle_message(app.state.store, app.state.llm, phone, text, "sms")
     except Exception:
         log.exception("brain failed for inbound message")
         return

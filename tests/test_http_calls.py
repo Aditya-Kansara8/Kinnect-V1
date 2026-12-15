@@ -58,3 +58,79 @@ def test_supabase_requests():
     assert person["status"] == "joined" and visits == 7
     assert calls[0] == ("POST", "/rest/v1/people", {"on_conflict": "phone"}, "resolution=merge-duplicates,return=minimal")
     assert calls[1][2]["phone"] == "eq.+1"
+
+
+def test_supabase_match_rpc_and_vector_format():
+    calls = []
+
+    def handler(request: httpx.Request):
+        calls.append((request.url.path, json.loads(request.content or b"null")))
+        if request.url.path.endswith("/rpc/match_people"):
+            return httpx.Response(200, json=[{"id": "x", "role": "investor", "similarity": 0.4}])
+        return httpx.Response(201)
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            s = SupabaseStore("https://x.supabase.co", "key", c)
+            await s.upsert_person({"phone": "+1", "embedding": [0.5, -0.25, 1.0]})
+            return await s.match_people("uuid-1", "luma:x", 50)
+
+    rows = run(go())
+    assert rows[0]["similarity"] == 0.4
+    assert calls[0][1]["embedding"] == "[0.5,-0.25,1]"
+    assert calls[1] == ("/rest/v1/rpc/match_people", {"person_id": "uuid-1", "event": "luma:x", "match_limit": 50})
+
+
+def test_llm_calls_openai_compatible_endpoints():
+    from openai import AsyncOpenAI
+
+    from app.llm import LLM
+
+    seen = []
+
+    def handler(request: httpx.Request):
+        body = json.loads(request.content)
+        seen.append((request.url.path, body, request.headers["authorization"]))
+        if request.url.path.endswith("/chat/completions"):
+            content = json.dumps({"role": "Founder", "tags": ["AI", "climate", "saas"], "wants_roles": ["Investors"]})
+            return httpx.Response(200, json={
+                "id": "c", "object": "chat.completion", "created": 0, "model": body["model"],
+                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
+            })
+        return httpx.Response(200, json={
+            "object": "list", "model": body["model"], "usage": {"prompt_tokens": 1, "total_tokens": 1},
+            "data": [{"object": "embedding", "index": 0, "embedding": [0.1, 0.2, 0.3]}],
+        })
+
+    settings = Settings("", "", "", "", "", "", llm_api_key="sk-test", llm_base_url="https://llm.example/v1",
+                        llm_model="m-chat", embed_model="m-embed", embed_dim=3)
+    llm = LLM(settings)
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
+            llm.client = AsyncOpenAI(api_key="sk-test", base_url="https://llm.example/v1", http_client=hc)
+            return await llm.extract_profile({"what_they_do": "x"}), await llm.embed("Role: founder.")
+
+    profile, vec = run(go())
+    assert profile == {"role": "founder", "tags": ["ai", "climate", "saas"], "wants_roles": ["investors"]}
+    assert vec == [0.1, 0.2, 0.3]
+    assert seen[0][0] == "/v1/chat/completions" and seen[0][1]["model"] == "m-chat"
+    assert seen[0][1]["response_format"] == {"type": "json_object"}
+    assert seen[1][0] == "/v1/embeddings" and seen[1][1]["model"] == "m-embed"
+    assert seen[0][2] == "Bearer sk-test"
+
+
+def test_embedding_with_wrong_dim_is_dropped():
+    from app.llm import LLM
+
+    class Emb:
+        class embeddings:
+            @staticmethod
+            async def create(**_):
+                class R:
+                    data = [type("D", (), {"embedding": [0.1, 0.2]})()]
+                return R()
+
+    llm = LLM(Settings("", "", "", "", "", "", embed_dim=1536))
+    llm.client = Emb()
+    assert run(llm.embed("x")) is None
