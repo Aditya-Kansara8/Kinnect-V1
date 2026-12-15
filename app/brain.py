@@ -73,10 +73,13 @@ def you_are_in(count: int, event: str) -> str:
 ACRONYMS = {"ai", "ml", "vc", "ux", "ui", "pm", "ceo", "cto", "cfo", "coo", "cmo", "vp", "hr", "gtm", "qa", "llm"}
 
 
-def display_role(role: str) -> str:
+def display_role(role: str, phone: str | None = None) -> str:
+    """Role as shown in texts. Demo bots get a "(demo)" tag so nobody mistakes
+    one for a real person; the stored role and matching are unchanged."""
     words = [w.upper() if w.lower() in ACRONYMS else w for w in role.strip().split()]
     text = " ".join(words) or "Fellow attendee"
-    return text[:1].upper() + text[1:]
+    text = text[:1].upper() + text[1:]
+    return f"{text} (demo)" if is_bot_phone(phone) else text
 
 
 def is_yes(text: str) -> bool:
@@ -210,7 +213,7 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
     lines = await llm.why_lines(me, top)
     out = [f"Your top {len(top)} at {event}:" if len(top) > 1 else f"Your match at {event}:"]
     for i, (m, why) in enumerate(zip(top, lines), start=1):
-        out.append(f"{i}. {display_role(m.get('role') or '')}: {why}")
+        out.append(f"{i}. {display_role(m.get('role') or '', m.get('phone'))}: {why}")
     return "\n".join(out)
 
 
@@ -246,7 +249,7 @@ async def notify_matches(
                 return False
             reason = (await llm.why_lines(other, [newcomer]))[0]
             text = HEADS_UP.format(
-                event=event, role=display_role(newcomer.get("role") or ""), reason=_reason_fragment(reason)
+                event=event, role=display_role(newcomer.get("role") or "", newcomer.get("phone")), reason=_reason_fragment(reason)
             )
             if other.get("step") == "waiting":
                 await store.upsert_person({"phone": other["phone"], "step": "ready"})

@@ -70,6 +70,7 @@ def test_clean_profile_enforces_shape():
     good = _clean_profile({"role": "Founder", "tags": ["AI", "ai", "climate", "saas", "x", "y", "z", "w"], "wants_roles": ["Investor"]})
     assert good == {"role": "founder", "tags": ["ai", "climate", "saas", "x", "y", "z"], "wants_roles": ["investor"]}
     assert _clean_profile({"role": "founder", "tags": ["ai"], "wants_roles": ["x"]}) is None
+    assert _clean_profile({"role": "founder", "tags": ["a", "b", "c"], "wants_roles": []})["wants_roles"] == []
 
 
 def test_llm_without_key_falls_back():

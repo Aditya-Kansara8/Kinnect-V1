@@ -138,7 +138,8 @@ def _clean_profile(data: dict[str, Any]) -> dict[str, Any] | None:
     wants = [w for w in (_short(w) for w in data.get("wants_roles") or [] if isinstance(w, str)) if w]
     tags = list(dict.fromkeys(tags))[:6]
     wants = list(dict.fromkeys(wants))[:4]
-    if not role or len(tags) < 3 or not wants:
+    # wants_roles may be empty (e.g. a demo profile with no "who to meet" answer).
+    if not role or len(tags) < 3:
         return None
     return {"role": role, "tags": tags, "wants_roles": wants}
 

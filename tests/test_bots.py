@@ -63,9 +63,25 @@ def test_bots_match_real_texters_but_are_never_texted(client, tmp_path, monkeypa
     # Investor bot (both-way fit) and ML engineer bot (one-way) match the real founder.
     assert client.sent[-1] == (phone, "You're in! 2 people at Merry Shipmas match you. Want your top 2?")
     text_in(client, phone, "MATCHES")
-    assert client.sent[-1][1].startswith("Your top 2 at Merry Shipmas:")
+    assert client.sent[-1][1].splitlines() == [
+        "Your top 2 at Merry Shipmas:",
+        "1. Investor (demo): why-investor",
+        "2. ML engineer (demo): why-ml engineer",
+    ]
     assert all(not is_bot_phone(to) for to, _ in client.sent)
     assert client.app_state.store.notifications == []  # no heads-up claimed for bots
+
+
+def test_building_column_goes_into_what_they_do(tmp_path):
+    p = tmp_path / "b.csv"
+    p.write_text("name,role,company,building,interests\nX,Founder,Tabletalk,an AI host,agents\n")
+    assert answers_for(read_rows(p)[0])["what_they_do"] == "Founder at Tabletalk, building an AI host"
+
+
+def test_real_people_get_no_demo_tag():
+    from app.brain import display_role
+    assert display_role("ml engineer", "+14155550100") == "ML engineer"
+    assert display_role("ml engineer", "+1-555-0102") == "ML engineer (demo)"
 
 
 def test_send_text_refuses_bot_numbers():

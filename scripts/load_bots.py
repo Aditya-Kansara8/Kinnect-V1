@@ -18,11 +18,13 @@ Run schema.sql first: it adds the people.name column.
 CSV headers (case-insensitive; extra columns are ignored):
   role | title | job            -> part of "what they do"
   company | org | organization  -> part of "what they do"
+  building | project            -> part of "what they do"
   interests                     -> interests
   tech | tech_stack | stack     -> interests
   hobbies                       -> interests
   wants | looking_for | want_to_meet  (optional) -> who they want to meet
-Any name column is ignored: bots are always named "Bot N".
+Any name column is ignored: bots are always named "Bot N". Email, LinkedIn and
+other columns are never stored.
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ DEFAULT_EVENT = "Merry Shipmas"
 ALIASES = {
     "role": ("role", "title", "job", "job_title", "position"),
     "company": ("company", "org", "organization", "organisation", "employer"),
+    "building": ("building", "project", "working_on"),
     "interests": ("interests", "interest"),
     "tech": ("tech", "tech_stack", "stack", "technologies", "skills"),
     "hobbies": ("hobbies", "hobby"),
@@ -80,6 +83,8 @@ def read_rows(path: Path) -> list[dict[str, str]]:
 def answers_for(row: dict[str, str]) -> dict[str, str]:
     role, company = _field(row, "role"), _field(row, "company")
     what = f"{role} at {company}" if role and company else (role or company)
+    if _field(row, "building"):
+        what = f"{what}, building {_field(row, 'building')}" if what else f"Building {_field(row, 'building')}"
     parts = [_field(row, "interests")]
     if _field(row, "tech"):
         parts.append(f"tech: {_field(row, 'tech')}")
