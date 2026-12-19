@@ -154,10 +154,10 @@
   .bubble { max-width: 85%; padding: 9px 13px; border-radius: 18px; white-space: pre-wrap; word-wrap: break-word; font-size: .95rem; }
   .bubble.in { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
   .bubble.out { align-self: flex-start; background: var(--card-2); border-bottom-left-radius: 6px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 14px; }
-  .chips:empty { display: none; }
-  .chip { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 999px; padding: 6px 13px; font: inherit; font-size: .88rem; cursor: pointer; }
-  .chip:hover, .chip:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+  .quick-replies { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 14px; }
+  .quick-replies:empty { display: none; }
+  .quick-reply { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 999px; padding: 6px 13px; font: inherit; font-size: .88rem; cursor: pointer; }
+  .quick-reply:hover, .quick-reply:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
   .nebius-model-badge { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: -2px 0 2px 4px; padding: 2px 9px; border: 1px solid var(--line, #2a2f40); border-radius: 999px; font-size: .72rem; color: var(--muted, #9aa0b4); font-variant-numeric: tabular-nums; }
   .nebius-model-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #5ee0c5; }
   #tester { display: flex; gap: 8px; }
@@ -342,7 +342,7 @@
         <h2 id="tester-title">Try it in the browser</h2>
         <p class="sub">Same logic as texting. Nothing is sent to a phone.</p>
         <div id="log" aria-live="polite"></div>
-        <div id="chips" class="chips" aria-label="Quick replies"></div>
+        <div id="chips" class="quick-replies" aria-label="Quick replies"></div>
         <form id="tester">
           <label for="msg" class="sr-only">Message</label>
           <input id="msg" autocomplete="off" placeholder="Say hi" maxlength="1000" required>
@@ -399,7 +399,7 @@
     chips.replaceChildren(...(list || []).map((label) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "chip";
+      b.className = "quick-reply";
       b.textContent = label;
       b.addEventListener("click", () => { input.value = label; form.requestSubmit(); });
       return b;
