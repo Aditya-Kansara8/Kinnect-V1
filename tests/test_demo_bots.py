@@ -62,11 +62,11 @@ def test_first_timer_is_offered_demo_matches(client):
     finish(client, "+14155550101", "Pastry chef", event="Croissant Club")  # nobody remotely similar
     assert last(client, "+14155550101") == (
         "You're one of the first at Croissant Club! I'll text you as soon as someone who fits joins. "
-        "Meanwhile, text MATCHES to see what a match looks like."
+        "Want to see 3 demo matches meanwhile? Reply YES."
     )
     assert client.app_state.store.people["+14155550101"]["step"] == "waiting"
 
-    text_in(client, "+14155550101", "MATCHES")
+    text_in(client, "+14155550101", "yes")
     lines = last(client, "+14155550101").splitlines()
     assert lines[0] == "No one at Croissant Club yet, so here are 3 demo matches to show how it works:"
     assert [line[:3] for line in lines[1:]] == ["1. ", "2. ", "3. "]
@@ -116,5 +116,14 @@ def test_browser_testers_see_bots_too(client):
     seed(client)
     for t in ("hi", "Demo Day", "Ann", "Pastry chef", "Bakery", "x", "y"):
         reply = web(client, "web-bots0001", t)
-    assert reply.endswith("Meanwhile, text MATCHES to see what a match looks like.")
+    assert reply.endswith("Want to see 3 demo matches meanwhile? Reply YES.")
     assert web(client, "web-bots0001", "MATCHES").count("(demo)") == 3
+
+
+def test_schema_inserts_the_same_bots():
+    from pathlib import Path
+
+    sql = (Path(__file__).resolve().parent.parent / "supabase" / "schema.sql").read_text()
+    for b in DEMO_BOTS:
+        assert f"('{b['phone']}', '{b['name']}', '{b['title']}', '{b['company']}'" in sql
+    assert "match_everyone = true" in sql

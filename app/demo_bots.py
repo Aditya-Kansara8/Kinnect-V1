@@ -62,6 +62,12 @@ async def seed_demo_bots(store: Store, llm: LLM) -> int:
     for bot in DEMO_BOTS:
         existing = await store.get_person(bot["phone"])
         if existing and existing.get("match_everyone"):
+            # Already there (e.g. inserted by schema.sql, which can't embed):
+            # refresh the embedding when an LLM is configured.
+            if getattr(llm, "client", None) and existing.get("profile_text"):
+                vec = await llm.embed(existing["profile_text"])
+                if vec is not None:
+                    await store.upsert_person({"phone": bot["phone"], "embedding": vec})
             continue
         person: dict[str, Any] = {
             "phone": bot["phone"],

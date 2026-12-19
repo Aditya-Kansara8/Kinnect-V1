@@ -171,3 +171,44 @@ revoke execute on function public.match_people(uuid, text, int) from public, ano
 grant execute on function public.match_people(uuid, text, int) to service_role;
 revoke execute on function public.claim_match_notification(uuid, uuid, int) from public, anon, authenticated;
 grant execute on function public.claim_match_notification(uuid, uuid, int) to service_role;
+
+-- Event names ignore spaces and punctuation: "Merry Shipmas" == "MerryShipmas".
+-- Rewrites keys saved by older versions ("name:merry shipmas" -> "name:merryshipmas").
+update public.people
+set event_key = 'name:' || regexp_replace(substr(event_key, 6), '[^a-z0-9]', '', 'g')
+where event_key like 'name:%' and substr(event_key, 6) ~ '[^a-z0-9]';
+
+-- Demo bots ------------------------------------------------------------------
+-- Bot1-Bot3 match every profile at every event (match_everyone). They're shown
+-- with a "(demo)" tag, rank after real people, aren't counted in "X people match
+-- you", and are never texted (+1-555 numbers). The app fills in their embeddings
+-- on startup when an LLM key is set. Re-running keeps anything the app filled in.
+insert into public.people
+  (phone, name, title, company, what_they_do, interests_raw, wants_raw,
+   role, tags, wants_roles, profile_text, source, step, match_everyone)
+values
+  ('+1-555-0200', 'Bot1', 'ML Engineer', 'Ledgerly', 'ML Engineer at Ledgerly',
+   'RAG, AI agents, evals, open source, chess', 'founders, designers, engineers',
+   'ml engineer', '{rag,ai agents,evals,open source,chess}', '{founder,designer,engineer}',
+   'Role: ml engineer. Title: ML Engineer at Ledgerly. Interests: rag, ai agents, evals, open source, chess. Wants to meet: founder, designer, engineer.',
+   'sms', 'ready', true),
+  ('+1-555-0201', 'Bot2', 'Founder', 'Tabletalk', 'Founder at Tabletalk',
+   'voice AI, startups, community, product, coffee', 'engineers, investors, designers',
+   'founder', '{voice ai,startups,community,product,coffee}', '{engineer,investor,designer}',
+   'Role: founder. Title: Founder at Tabletalk. Interests: voice ai, startups, community, product, coffee. Wants to meet: engineer, investor, designer.',
+   'sms', 'ready', true),
+  ('+1-555-0202', 'Bot3', 'Product Designer', 'Northlight Studio', 'Product Designer at Northlight Studio',
+   'design systems, developer experience, UX research, photography', 'founders, engineers, product managers',
+   'designer', '{design systems,developer experience,ux research,photography}', '{founder,engineer,product manager}',
+   'Role: designer. Title: Product Designer at Northlight Studio. Interests: design systems, developer experience, ux research, photography. Wants to meet: founder, engineer, product manager.',
+   'sms', 'ready', true)
+on conflict (phone) do update set
+  name = excluded.name,
+  title = excluded.title,
+  company = excluded.company,
+  step = 'ready',
+  match_everyone = true,
+  role = coalesce(public.people.role, excluded.role),
+  tags = case when cardinality(public.people.tags) > 0 then public.people.tags else excluded.tags end,
+  wants_roles = case when cardinality(public.people.wants_roles) > 0 then public.people.wants_roles else excluded.wants_roles end,
+  profile_text = coalesce(public.people.profile_text, excluded.profile_text);

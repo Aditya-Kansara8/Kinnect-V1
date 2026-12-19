@@ -27,7 +27,8 @@ def parse_event(text: str) -> tuple[str, str, str | None] | None:
         bare = re.sub(r"^https?://(www\.)?", "", link, flags=re.IGNORECASE).split("?")[0].rstrip("/")
         return f"url:{bare.lower()}", bare, link
     name = re.sub(r"\s+", " ", text)[:120].strip(" .,!?:;-")
-    key = re.sub(r"[^a-z0-9]+", " ", name.lower()).strip()
+    # Spaces and punctuation don't matter: "Merry Shipmas" == "MerryShipmas" == "merry-shipmas!".
+    key = re.sub(r"[^a-z0-9]+", "", name.lower())
     if not key:
         return None
     return f"name:{key}", name, None

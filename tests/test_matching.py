@@ -54,7 +54,9 @@ def test_rank_filters_and_orders():
 @pytest.mark.parametrize("text,key,label", [
     ("https://lu.ma/ai-night?tk=abc", "luma:ai-night", "lu.ma/ai-night"),
     ("going to luma.com/AI-Night!", "luma:ai-night", "lu.ma/AI-Night"),
-    ("AI Builders Night!", "name:ai builders night", "AI Builders Night"),
+    ("AI Builders Night!", "name:aibuildersnight", "AI Builders Night"),
+    ("MerryShipmas", "name:merryshipmas", "MerryShipmas"),
+    ("merry shipmas", "name:merryshipmas", "merry shipmas"),
     ("https://partiful.com/e/xyz", "url:partiful.com/e/xyz", "partiful.com/e/xyz"),
 ])
 def test_parse_event(text, key, label):

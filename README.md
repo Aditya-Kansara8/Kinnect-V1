@@ -20,7 +20,7 @@ In top-3 lists and "New match" texts, people are shown by first name, title and 
 
 `RESET` starts over at any point. `MATCHES` re-sends the current top 3 at any time after finishing. The first message never contains a link: a link in a first text raises the risk of the line being flagged.
 
-**Events.** A Luma link (`lu.ma/x` or `luma.com/x`, with or without `?tk=`) becomes `luma:x`. Another link becomes `url:host/path`, and a typed name becomes `name:lowercased words`. People only match when their keys are equal, so a link and a typed name for the same event don't match yet.
+**Events.** A Luma link (`lu.ma/x` or `luma.com/x`, with or without `?tk=`) becomes `luma:x`. Another link becomes `url:host/path`, and a typed name becomes `name:` plus its lowercased letters and digits, so "Merry Shipmas" and "MerryShipmas" are the same event. People only match when their keys are equal, so a link and a typed name for the same event don't match yet.
 
 **Profile.** After the last answer, the answers go to the LLM once, with the title as the main input for `role`. It returns JSON with `role`, 3 to 6 `tags` and `wants_roles`, which are saved to the row. The string `Role: … Title: <title> at <company>. Interests: … Wants to meet: …` is embedded and stored in `people.embedding` (pgvector).
 
@@ -42,14 +42,14 @@ A person "matches you" at a score of 0.2 or more (`MATCH_MIN_SCORE`). On YES, th
 - **Hourly cap:** each person gets at most 3 heads-ups per rolling hour (`NOTIFY_MAX_PER_HOUR`). Heads-ups over the cap are skipped, not queued, and those matches still show up under MATCHES.
 - **Atomic checks:** `claim_match_notification()` checks the pair and the cap and records the claim in one locked step, before the text is sent. If a text fails to send, that pair isn't retried.
 
-**Demo bots Bot1, Bot2, Bot3.** These three profiles (`app/demo_bots.py`, `people.match_everyone = true`) match every profile at every event, from both texters and browser testers. They let a first-timer picture the payoff. When you're first at an event, the reply adds "Meanwhile, text MATCHES to see what a match looks like.", and MATCHES then shows the 3 demo matches. Bots:
+**Demo bots Bot1, Bot2, Bot3.** These three profiles (`app/demo_bots.py`, `people.match_everyone = true`) match every profile at every event, from both texters and browser testers. They let a first-timer picture the payoff. When you're first at an event, the reply adds "Want to see 3 demo matches meanwhile? Reply YES.", and YES or MATCHES then shows the 3 demo matches. Bots:
 
 - come after every real person, so they only fill empty slots in a top 3,
 - are never counted in "X people match you",
 - are always tagged "(demo)",
 - are never texted or sent heads-ups.
 
-They're created on startup if missing. Set `DEMO_BOTS=0` to turn them off.
+`schema.sql` inserts them, so running it is enough. The app also creates them on startup if they're missing, and fills in their embeddings when an LLM key is set. Set `DEMO_BOTS=0` to stop the app creating them.
 
 **Test data stays separate.** Browser-tester profiles only match and notify other browser-tester profiles, and texters only match texters. A browser tester's heads-ups are recorded in the turns log instead of being texted.
 

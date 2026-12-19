@@ -45,7 +45,7 @@ def test_loader_is_rerunnable_and_names_bots(client, tmp_path):
     assert again == {"added": 0, "skipped": 3, "no_embedding": 0}
     bots = [store.people[bot_phone(i)] for i in range(3)]
     assert [b["name"] for b in bots] == ["Bot 1", "Bot 2", "Bot 3"]
-    assert {b["event_key"] for b in bots} == {"name:merry shipmas"}
+    assert {b["event_key"] for b in bots} == {"name:merryshipmas"}
     assert {b["event_label"] for b in bots} == {"Merry Shipmas"}
     assert {b["step"] for b in bots} == {"ready"} and {b["source"] for b in bots} == {"sms"}
     assert bots[0]["role"] == "investor" and bots[0]["embedding"] == [0.9, 0.1, 0]

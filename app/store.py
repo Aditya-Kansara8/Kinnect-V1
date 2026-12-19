@@ -20,7 +20,7 @@ MATCH_FIELDS = (
 FINISHED_STEPS = ("ready", "waiting")
 NOTIFY_MAX_PER_HOUR = 3
 PERSON_COLUMNS = (
-    "id,phone,step,source,event_key,event_label,event_link,name,title,company,asking,match_everyone,"
+    "id,phone,step,source,event_key,event_label,event_link,name,title,company,asking,match_everyone,profile_text,"
     "what_they_do,interests_raw,wants_raw,role,tags,wants_roles"
 )
 
