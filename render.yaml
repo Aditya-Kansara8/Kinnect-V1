@@ -29,3 +29,7 @@ services:
         sync: false
       - key: EMBED_DIM
         sync: false
+      - key: NEBIUS_API_KEY
+        sync: false
+      - key: NEBIUS_MODEL_ID
+        sync: false

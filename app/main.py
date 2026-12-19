@@ -69,6 +69,15 @@ class BrainIn(BaseModel):
 
 class BrainOut(BaseModel):
     reply: str
+    # Set when a model (Nebius Token Factory, if configured) built this reply.
+    model: str | None = None
+    latency_ms: int | None = None
+
+
+def answered_line(result) -> str | None:
+    if not result.model:
+        return None
+    return f"Answered by {result.model} in {result.latency_ms} ms"
 
 
 @app.get("/api/health")
@@ -101,7 +110,7 @@ async def brain(body: BrainIn, request: Request, background: BackgroundTasks) ->
     result = await handle_message(request.app.state.store, request.app.state.llm, session, body.text, "web")
     if result.followup:
         background.add_task(_run_followup, request.app, result.followup)
-    return BrainOut(reply=result.reply)
+    return BrainOut(reply=result.reply, model=result.model, latency_ms=result.latency_ms)
 
 
 @app.post("/incoming")
@@ -143,6 +152,9 @@ async def _reply_by_text(app: FastAPI, phone: str, text: str) -> None:
     except Exception:
         log.exception("brain failed for inbound message")
         return
+    line = answered_line(result)
+    if line:
+        log.info(line)
     if not is_bot_phone(phone):  # demo bots are never texted
         await linq.send_text(app.state.client, app.state.settings, phone, result.reply)
     if result.followup:

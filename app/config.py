@@ -3,6 +3,10 @@
 import os
 from dataclasses import dataclass
 
+# Nebius Token Factory, global endpoint (OpenAI-compatible).
+NEBIUS_BASE_URL = "https://api.tokenfactory.nebius.com/v1"
+NEBIUS_DEFAULT_MODEL = "Qwen/Qwen3-30B-A3B-Instruct-2507"
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -17,6 +21,8 @@ class Settings:
     llm_model: str = "gpt-4o-mini"
     embed_model: str = "text-embedding-3-small"
     embed_dim: int = 1536
+    nebius_api_key: str = ""
+    nebius_model_id: str = NEBIUS_DEFAULT_MODEL
 
     @property
     def supabase_enabled(self) -> bool:
@@ -28,7 +34,12 @@ class Settings:
 
     @property
     def llm_enabled(self) -> bool:
-        return bool(self.llm_api_key)
+        """Some model can build profiles: Nebius or the LLM_* provider."""
+        return bool(self.nebius_api_key or self.llm_api_key)
+
+    @property
+    def nebius_enabled(self) -> bool:
+        return bool(self.nebius_api_key)
 
 
 def _int(name: str, default: int) -> int:
@@ -56,4 +67,7 @@ def load_settings() -> Settings:
         llm_model=os.getenv("LLM_MODEL", "").strip() or "gpt-4o-mini",
         embed_model=os.getenv("EMBED_MODEL", "").strip() or "text-embedding-3-small",
         embed_dim=_int("EMBED_DIM", 1536),
+        # Profile extraction and "why" lines go to Nebius Token Factory when set.
+        nebius_api_key=os.getenv("NEBIUS_API_KEY", "").strip(),
+        nebius_model_id=os.getenv("NEBIUS_MODEL_ID", "").strip() or NEBIUS_DEFAULT_MODEL,
     )

@@ -64,3 +64,10 @@ def test_committed_qr_encodes_the_sms_link():
     )
     assert QR_FILE.read_bytes() == expected.getvalue()
     assert re.search(r'viewBox="0 0 37 37"', QR_FILE.read_text())
+
+
+def test_demo_has_nebius_model_badge(client):
+    html = client.get("/").text
+    assert "function NebiusModelBadge(model, ms)" in html
+    assert '"Answered by " + model + " in " + ms + " ms"' in html
+    assert "if (r.ok && data.model) NebiusModelBadge(data.model, data.latency_ms);" in html

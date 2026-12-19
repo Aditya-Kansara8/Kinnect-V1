@@ -30,7 +30,7 @@ from typing import Any, Awaitable, Callable
 
 from .bots import is_bot_phone
 from .event_match import label_for, resolve_event
-from .llm import LLM, profile_text
+from .llm import LLM, answered_by, profile_text, stop_tracking, track_model_calls
 from .matching import rank, real
 from .people import ACRONYMS, clean_company, clean_name, clean_title, describe, display_role, first_name  # noqa: F401
 from .store import FINISHED_STEPS, NOTIFY_MAX_PER_HOUR, Store
@@ -90,6 +90,9 @@ class Result:
     # What to write to the turns log instead of the real text (names are redacted).
     log_inbound: str | None = None
     log_reply: str | None = None
+    # The model that answered this turn and how long its calls took, if one was called.
+    model: str | None = None
+    latency_ms: int | None = None
 
 
 def you_are_in(count: int, event: str, demo: bool = False) -> str:
@@ -133,9 +136,14 @@ async def handle_message(store: Store, llm: LLM, phone: str, text: str, source: 
     The caller sends `reply`, then awaits `followup(deliver)` if there is one.
     """
     text = (text or "").strip()[:MAX_ANSWER]
-    result = await _decide(store, llm, phone, text, source)
+    calls, token = track_model_calls()
+    try:
+        result = await _decide(store, llm, phone, text, source)
+    finally:
+        stop_tracking(token)
     if isinstance(result, str):
         result = Result(result)
+    result.model, result.latency_ms = answered_by(calls)
     inbound = text if result.log_inbound is None else result.log_inbound
     await store.log_turn(phone, "in", inbound, source)
     await store.log_turn(phone, "out", result.reply if result.log_reply is None else result.log_reply, source)

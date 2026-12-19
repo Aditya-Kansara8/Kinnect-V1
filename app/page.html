@@ -154,6 +154,8 @@
   .bubble { max-width: 85%; padding: 9px 13px; border-radius: 18px; white-space: pre-wrap; word-wrap: break-word; font-size: .95rem; }
   .bubble.in { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
   .bubble.out { align-self: flex-start; background: var(--card-2); border-bottom-left-radius: 6px; }
+  .nebius-model-badge { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: -2px 0 2px 4px; padding: 2px 9px; border: 1px solid var(--line, #2a2f40); border-radius: 999px; font-size: .72rem; color: var(--muted, #9aa0b4); font-variant-numeric: tabular-nums; }
+  .nebius-model-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #5ee0c5; }
   #tester { display: flex; gap: 8px; }
   #msg {
     flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px;
@@ -376,6 +378,16 @@
     log.scrollTop = log.scrollHeight;
   }
 
+  // NebiusModelBadge: "Answered by <model> in <ms> ms" under a reply a model built.
+  function NebiusModelBadge(model, ms) {
+    const el = document.createElement("span");
+    el.className = "nebius-model-badge";
+    el.dataset.model = model;
+    el.textContent = "Answered by " + model + " in " + ms + " ms";
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+  }
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = input.value.trim();
@@ -391,6 +403,7 @@
       });
       const data = await r.json();
       bubble(r.ok ? data.reply : "Something went wrong. Try again.", "out");
+      if (r.ok && data.model) NebiusModelBadge(data.model, data.latency_ms);
     } catch {
       bubble("Couldn't reach Kinnect. Try again.", "out");
     } finally {

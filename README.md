@@ -56,14 +56,28 @@ A person "matches you" at a score of 0.2 or more (`MATCH_MIN_SCORE`). On YES, th
 
 **Test data stays separate.** Browser-tester profiles only match and notify other browser-tester profiles, and texters only match texters. A browser tester's heads-ups are recorded in the turns log instead of being texted.
 
-**Without an LLM key.** If `LLM_API_KEY` is missing or the provider fails, the flow keeps working. Answers are used as written, and there's no vector similarity.
+**Without an LLM key.** If neither `NEBIUS_API_KEY` nor `LLM_API_KEY` is set or the provider fails, the flow keeps working. Answers are used as written, and there's no vector similarity.
+
+## Nebius Token Factory
+
+With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Token Factory](https://tokenfactory.nebius.com) through its OpenAI-compatible API:
+
+- **Model:** `Qwen/Qwen3-30B-A3B-Instruct-2507` (set by `NEBIUS_MODEL_ID`; that's also the default).
+- **Endpoint:** `https://api.tokenfactory.nebius.com/v1`, the global URL.
+- **Where it's called:** `app/llm.py`. `LLM.__init__` creates the Nebius `AsyncOpenAI` client (`chat_client`), and `LLM._json` sends every chat completion through it. Two calls use it:
+  - `extract_profile`: one call per signup that turns the answers into role, tags and who they want to meet;
+  - `why_lines`: the one-line "why you should meet" reasons in the top 3 and in heads-up texts.
+- **Embeddings** stay on the `LLM_*` provider (`LLM.embed`). Without `LLM_API_KEY` there's no vector similarity, and matching uses role fit and tags.
+- **Timing:** each call is timed in `LLM._json` and collected per message by `track_model_calls()`. `POST /api/brain` returns `model` and `latency_ms` (total for that reply). The browser demo shows them under the reply as a NebiusModelBadge: "Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in 812 ms". Texted replies log the same line. Replies that needed no model call (most questions) have no badge.
+
+Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
 ## Routes
 
 | Route | What it does |
 |---|---|
 | `POST /incoming` | Linq webhook. Handles `message.received` (both webhook versions), checks the signature, and replies through Linq. |
-| `POST /api/brain` | The shared logic. Body: `{"text": "...", "phone": "web-..."}`. Returns `{"reply": "..."}`. Never sends a text. |
+| `POST /api/brain` | The shared logic. Body: `{"text": "...", "phone": "web-..."}`. Returns `{"reply": "...", "model": ..., "latency_ms": ...}` (`model` and `latency_ms` are null when no model was called). Never sends a text. |
 | `GET /api/health` | Returns `{"status": "ok"}`. No auth. |
 | `GET /api/turns` | Message log, with phone numbers replaced by `user-xxxxxxxx` and names, numbers and emails masked. |
 | `GET /` | Landing page with a Text START button and QR code, how it works, commands, the browser tester and a visit counter. |
@@ -84,6 +98,8 @@ Set these on Render. Never commit them.
 | `LLM_BASE_URL` | Its `/v1` base URL. Leave empty for OpenAI. |
 | `LLM_MODEL` | Chat model for profiles and match lines. Must support JSON mode. Default `gpt-4o-mini`. |
 | `EMBED_MODEL` | Embedding model. Default `text-embedding-3-small`. |
+| `NEBIUS_API_KEY` | Nebius Token Factory key. When set, profile extraction and match reasons run on Nebius. |
+| `NEBIUS_MODEL_ID` | Nebius chat model. Default `Qwen/Qwen3-30B-A3B-Instruct-2507`. |
 | `EMBED_DIM` | Embedding size. Default `1536`. Must equal `vector(1536)` in `schema.sql`; embeddings of another size aren't stored. |
 
 ## Setup

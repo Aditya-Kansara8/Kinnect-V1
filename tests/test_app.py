@@ -231,3 +231,28 @@ def test_you_are_in_wording():
 def test_is_yes():
     assert all(brain.is_yes(t) for t in ["YES", "yes!", "Yes please", "y", "sure", "top 3"])
     assert not any(brain.is_yes(t) for t in ["no", "later", "who are they"])
+
+
+class TimedLLM(FakeLLM):
+    """FakeLLM that records model calls the way the real client does."""
+
+    async def extract_profile(self, answers):
+        from app.llm import ModelCall, _calls
+
+        _calls.get().append(ModelCall("Qwen/Qwen3-30B-A3B-Instruct-2507", 812))
+        return await super().extract_profile(answers)
+
+
+def test_brain_returns_model_and_latency(client, caplog):
+    client.app_state.llm = TimedLLM()
+    sid = "web-timed01"
+    for t in ("hi", "Demo Night", "Sam", "founder building climate software", "Acme", "climate"):
+        r = client.post("/api/brain", json={"text": t, "phone": sid}).json()
+        assert r["model"] is None and r["latency_ms"] is None  # questions need no model
+    r = client.post("/api/brain", json={"text": "investors", "phone": sid}).json()
+    assert r["model"] == "Qwen/Qwen3-30B-A3B-Instruct-2507" and r["latency_ms"] == 812
+
+    caplog.set_level("INFO", logger="kinnect")
+    for t in ("hi", "Demo Night", "Sam", "founder building climate software", "Acme", "climate", "investors"):
+        text_in(client, "+14155550199", t)
+    assert "Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in 812 ms" in caplog.text

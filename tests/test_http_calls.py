@@ -108,7 +108,7 @@ def test_llm_calls_openai_compatible_endpoints():
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
-            llm.client = AsyncOpenAI(api_key="sk-test", base_url="https://llm.example/v1", http_client=hc)
+            llm.client = llm.chat_client = AsyncOpenAI(api_key="sk-test", base_url="https://llm.example/v1", http_client=hc)
             return await llm.extract_profile({"what_they_do": "x"}), await llm.embed("Role: founder.")
 
     profile, vec = run(go())
@@ -118,6 +118,59 @@ def test_llm_calls_openai_compatible_endpoints():
     assert seen[0][1]["response_format"] == {"type": "json_object"}
     assert seen[1][0] == "/v1/embeddings" and seen[1][1]["model"] == "m-embed"
     assert seen[0][2] == "Bearer sk-test"
+
+
+def test_nebius_token_factory_builds_matches_and_is_timed():
+    from openai import AsyncOpenAI
+
+    from app.config import NEBIUS_BASE_URL
+    from app.llm import LLM, answered_by, track_model_calls
+
+    seen = []
+
+    def handler(request: httpx.Request):
+        body = json.loads(request.content)
+        seen.append((str(request.url), body, request.headers["authorization"]))
+        content = json.dumps({"role": "Founder", "tags": ["AI", "climate", "saas"], "wants_roles": ["Investors"]})
+        return httpx.Response(200, json={
+            "id": "c", "object": "chat.completion", "created": 0, "model": body["model"],
+            "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
+        })
+
+    settings = Settings("", "", "", "", "", "", nebius_api_key="nb-test",
+                        nebius_model_id="Qwen/Qwen3-30B-A3B-Instruct-2507")
+    llm = LLM(settings)
+    assert NEBIUS_BASE_URL == "https://api.tokenfactory.nebius.com/v1"
+    assert str(llm.chat_client.base_url) == NEBIUS_BASE_URL + "/"
+    assert llm.client is None  # no LLM_API_KEY: no embeddings
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
+            llm.chat_client = AsyncOpenAI(api_key="nb-test", base_url=NEBIUS_BASE_URL, http_client=hc)
+            calls, _ = track_model_calls()
+            profile = await llm.extract_profile({"title": "Founder"})
+            return profile, calls, await llm.embed("Role: founder.")
+
+    profile, calls, vec = run(go())
+    assert profile["role"] == "founder"
+    assert vec is None
+    url, body, auth = seen[0]
+    assert url == "https://api.tokenfactory.nebius.com/v1/chat/completions"
+    assert body["model"] == "Qwen/Qwen3-30B-A3B-Instruct-2507" and auth == "Bearer nb-test"
+    model, ms = answered_by(calls)
+    assert model == "Qwen/Qwen3-30B-A3B-Instruct-2507" and isinstance(ms, int) and ms >= 0
+
+
+def test_nebius_settings_from_env(monkeypatch):
+    from app.config import load_settings
+
+    monkeypatch.setenv("NEBIUS_API_KEY", "nb-test")
+    monkeypatch.delenv("NEBIUS_MODEL_ID", raising=False)
+    s = load_settings()
+    assert s.nebius_enabled and s.llm_enabled
+    assert s.nebius_model_id == "Qwen/Qwen3-30B-A3B-Instruct-2507"
+    monkeypatch.setenv("NEBIUS_MODEL_ID", "other/model")
+    assert load_settings().nebius_model_id == "other/model"
 
 
 def test_embedding_with_wrong_dim_is_dropped():
