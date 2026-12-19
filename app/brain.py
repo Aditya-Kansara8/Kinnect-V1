@@ -31,7 +31,7 @@ from typing import Any, Awaitable, Callable
 from .bots import is_bot_phone
 from .event_match import label_for, resolve_event
 from .llm import LLM, answered_by, profile_text, stop_tracking, track_model_calls
-from .matching import rank, real
+from .matching import below_bar, rank, real
 from .people import ACRONYMS, clean_company, clean_name, clean_title, describe, display_role, first_name  # noqa: F401
 from .store import FINISHED_STEPS, NOTIFY_MAX_PER_HOUR, Store
 
@@ -60,6 +60,8 @@ NUDGE = "Text MATCHES for your top 3, or RESET to start over."
 FIRST_AT_EVENT = "You're one of the first at {event}! I'll text you as soon as someone who fits joins."
 STILL_WAITING = "No one who fits at {event} yet. I'll text you as soon as someone does."
 DEMO_OFFER = " Want to see 3 demo matches meanwhile? Reply YES."
+NO_STRONG_FIT = "You're in! No strong fit at {event} yet, but {others} here. Want to see who? Reply YES."
+WEAK_HEADER = "No strong fit at {event} yet, but here's who's there:"
 DEMO_HEADER = "No one at {event} yet, so here are {n} demo matches to show how it works:"
 NOT_DONE = "Almost there. {question}"
 HEADS_UP = "New match at {event}: {who}, {reason}. Reply MATCHES to see your list."
@@ -95,8 +97,12 @@ class Result:
     latency_ms: int | None = None
 
 
-def you_are_in(count: int, event: str, demo: bool = False) -> str:
-    """`count` is real people only. `demo`: demo bots are around to show examples."""
+def you_are_in(count: int, event: str, demo: bool = False, others: int = 0) -> str:
+    """`count` is real people who match. `others`: real people at the event who
+    don't clear the bar. `demo`: demo bots are around to show examples."""
+    if count == 0 and others:
+        who = "1 other person is" if others == 1 else f"{others} others are"
+        return NO_STRONG_FIT.format(event=event, others=who)
     if count == 0:
         return FIRST_AT_EVENT.format(event=event) + (DEMO_OFFER if demo else "")
     if count == 1:
@@ -251,11 +257,14 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
         fields = await _build_profile(llm, person)
         await store.upsert_person({"phone": phone, "wants_raw": text, **fields, "step": "ready"})
         me = {**person, **fields}
-        ranked = await _ranked(store, me)
+        ranked, weak = await _lineup(store, me)
         matches = real(ranked)  # demo bots don't count and are never notified
         if not matches:
             await store.upsert_person({"phone": phone, "step": "waiting"})
-        reply = you_are_in(len(matches), me.get("event_label") or "your event", demo=len(ranked) > len(matches))
+        reply = you_are_in(
+            len(matches), me.get("event_label") or "your event",
+            demo=len(ranked) > len(matches), others=0 if matches else len(weak),
+        )
 
         async def followup(deliver: Deliver) -> None:
             await notify_matches(store, llm, me, matches, deliver)
@@ -349,22 +358,35 @@ async def _update_identity(
 
 
 async def _ranked(store: Store, me: dict[str, Any]) -> list[dict[str, Any]]:
+    return (await _lineup(store, me))[0]
+
+
+async def _lineup(store: Store, me: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(matches incl. demo bots, real people at the event below the bar)."""
     candidates = await store.match_people(me["id"], me["event_key"], CANDIDATE_LIMIT)
-    return rank(me, candidates)
+    return rank(me, candidates), below_bar(me, candidates)
 
 
 async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
-    """Their current top 3, or however many exist."""
+    """Their current top 3, or however many exist.
+
+    Real matches first. If there are none, the real people at the event who
+    don't clear the bar, so nobody is told they're alone when they aren't.
+    Demo bots fill any empty slots."""
     event = me.get("event_label") or "your event"
-    top = (await _ranked(store, me))[:3]
+    ranked, weak = await _lineup(store, me)
+    strong = real(ranked)
+    bots = [m for m in ranked if m.get("match_everyone")]
+    top = (strong + ([] if strong else weak) + bots)[:3]
     if not top:
         return STILL_WAITING.format(event=event)
-    has_real = bool(real(top))
-    if me.get("step") == "waiting" and has_real:
+    if me.get("step") == "waiting" and strong:
         await store.upsert_person({"phone": me["phone"], "step": "ready"})
     lines = await llm.why_lines(me, top)
-    if not has_real:
+    if not real(top):
         out = [DEMO_HEADER.format(event=event, n=len(top))]
+    elif not strong:
+        out = [WEAK_HEADER.format(event=event)]
     else:
         out = [f"Your top {len(top)} at {event}:" if len(top) > 1 else f"Your match at {event}:"]
     for i, (m, why) in enumerate(zip(top, lines), start=1):

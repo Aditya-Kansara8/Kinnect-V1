@@ -94,6 +94,18 @@ def rank(me: dict[str, Any], candidates: list[dict[str, Any]]) -> list[dict[str,
     return scored
 
 
+def below_bar(me: dict[str, Any], candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Real people at the event who don't clear the bar, best first.
+
+    Shown only when nobody clears it, so you see who's there instead of
+    "you're one of the first". Never used for heads-up texts.
+    """
+    scored = [{**c, "score": score(me, c)} for c in candidates if not c.get("match_everyone")]
+    scored = [c for c in scored if c["score"] < MATCH_MIN_SCORE]
+    scored.sort(key=lambda c: (c["score"], c.get("similarity") or 0), reverse=True)
+    return scored
+
+
 def real(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Matches that are real people, not demo bots."""
     return [m for m in matches if not m.get("match_everyone")]

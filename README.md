@@ -39,6 +39,8 @@ score = 0.5 × role fit + 0.3 × tag overlap + 0.2 × vector similarity
 
 A person "matches you" at a score of 0.2 or more (`MATCH_MIN_SCORE`). On YES, the LLM writes one line per match. Matches are shown by role and reason only; no phone numbers or contact details are shared.
 
+**Nobody clears the bar.** If people are at your event but none scores 0.2, Kinnect doesn't say you're first. It replies "You're in! No strong fit at <event> yet, but 2 others are here. Want to see who? Reply YES.", and YES or MATCHES lists them under "No strong fit at <event> yet, but here's who's there:". You stay `waiting`, and a heads-up still comes when someone who fits joins. Heads-up texts only ever go to people who clear the bar. "You're one of the first" is only sent when nobody else at the event has finished.
+
 **Live match notifications.** When someone finishes, everyone already finished at the same event who scores 0.2 or more with them gets a text: "New match at <event>: <role>, <one-line reason>. Reply MATCHES to see your list." Scores are symmetric, so this is the same set as the newcomer's own matches. A waiting person who gets one moves to `ready`. The newcomer's reply is sent first, and the heads-ups follow.
 
 - **No duplicates:** each (person, matched person) pair is notified at most once. This is a unique pair in `match_notifications`.

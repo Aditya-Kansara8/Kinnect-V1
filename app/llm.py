@@ -233,7 +233,14 @@ def fallback_why(me: dict[str, Any], other: dict[str, Any]) -> str:
     shared = sorted(set(me.get("tags") or []) & set(other.get("tags") or []))
     if shared:
         return f"You're both into {', '.join(shared[:2])}."
-    if other.get("role") and me.get("wants_roles"):
-        article = "An" if other["role"][:1] in "aeiou" else "A"
-        return f"{article} {other['role']}, and you want to meet {me['wants_roles'][0]}s."
+    from .matching import role_matches
+
+    role, my_role = other.get("role") or "", me.get("role") or ""
+    if role and role_matches(role, me.get("wants_roles") or []):
+        article = "An" if role[:1] in "aeiou" else "A"
+        return f"{article} {role}, and you want to meet {me['wants_roles'][0]}s."
+    if my_role and role_matches(my_role, other.get("wants_roles") or []):
+        return f"They're looking to meet someone like you ({my_role})."
+    if role:
+        return "Also here tonight: say hi and swap what you're working on."
     return "Similar interests and goals for tonight."
