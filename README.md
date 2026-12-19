@@ -7,7 +7,7 @@ Text Kinnect, answer four quick questions, and get the 3 people at your event yo
 | Step (`people.step`) | Kinnect says | Their reply is saved to |
 |---|---|---|
 | *(first text, anything)* | "Hey! I'm Kinnect. Which event are you going to? Send the Luma link or the name." | — |
-| `event` | "Got it. What's your name?" | `event_key`, `event_label`, `event_link` |
+| `event` | "Got it. What's your name?" (or "Did you mean <event>?", see Events) | `event_key`, `event_label`, `event_link` |
 | `name` | "Nice to meet you, <first name>! What's your current title?" | `name` |
 | `title` | "And which company are you at?" | `title` |
 | `company` | "Nice. What are you into? A few interests is perfect." | `company` (and `what_they_do` = "<title> at <company>") |
@@ -20,7 +20,10 @@ In top-3 lists and "New match" texts, people are shown by first name, title and 
 
 `RESET` starts over at any point. `MATCHES` re-sends the current top 3 at any time after finishing. The first message never contains a link: a link in a first text raises the risk of the line being flagged.
 
-**Events.** A Luma link (`lu.ma/x` or `luma.com/x`, with or without `?tk=`) becomes `luma:x`. Another link becomes `url:host/path`, and a typed name becomes `name:` plus its lowercased letters and digits, so "Merry Shipmas" and "MerryShipmas" are the same event. People only match when their keys are equal, so a link and a typed name for the same event don't match yet.
+**Events.** A Luma link (`lu.ma/x` or `luma.com/x`, with or without `?tk=`) becomes `luma:x`. Another link becomes `url:host/path`, and a typed name becomes `name:` plus its lowercased letters and digits, so "Merry Shipmas" and "MerryShipmas" are the same event. People only match when their keys are equal, so different spellings are clubbed into one key before saving:
+
+- **Aliases.** The `event_aliases` table (and `EVENT_ALIASES` in `app/event_match.py`, kept in sync) maps known spellings and links to one event. "Merry Shipma", "Mery Shipmas", "merryshipmas" and `luma.com/9t2p2jjs` all become "Merry Shipmas". Re-running `schema.sql` moves anyone saved under an alias. To add one, insert a row and add it to `EVENT_ALIASES`.
+- **Typos.** A typed name of 5 or more letters is compared with the events people already joined (`known_events()`). A near-certain match (similarity 0.9 or more, e.g. "Croisant Club") is merged: "Got it: Croissant Club. What's your name?". A plausible one (0.75 or more, or one name inside the other, e.g. "Merry Shipmas NYC" or "Shipmas") gets a question: 'Did you mean Merry Shipmas? Reply YES, or NO to keep "Shipmas".' The person waits at step `event_confirm`, with the suggested key in `asking`. YES joins it, NO keeps what they typed, and anything else is treated as a new answer.
 
 **Profile.** After the last answer, the answers go to the LLM once, with the title as the main input for `role`. It returns JSON with `role`, 3 to 6 `tags` and `wants_roles`, which are saved to the row. The string `Role: … Title: <title> at <company>. Interests: … Wants to meet: …` is embedded and stored in `people.embedding` (pgvector).
 

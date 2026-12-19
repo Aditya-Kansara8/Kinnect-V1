@@ -2,6 +2,7 @@
 
 Steps, stored in people.step:
   event      -> waiting for the event (Luma link or name)
+  event_confirm -> asked "Did you mean <event>?" (people.asking holds its key)
   name       -> waiting for their name
   title      -> waiting for their current title
   company    -> waiting for their company
@@ -28,7 +29,7 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 from .bots import is_bot_phone
-from .events import parse_event
+from .event_match import label_for, resolve_event
 from .llm import LLM, profile_text
 from .matching import rank, real
 from .people import ACRONYMS, clean_company, clean_name, clean_title, describe, display_role, first_name  # noqa: F401
@@ -43,6 +44,10 @@ Deliver = Callable[[str, str, str], Awaitable[None]]
 GREETING = "Hey! I'm Kinnect. Which event are you going to? Send the Luma link or the name."
 ASK_EVENT_AGAIN = "Which event are you going to? Send the Luma link or the name."
 ASK_NAME = "Got it. What's your name?"
+ASK_NAME_FOR = "Got it: {event}. What's your name?"
+DID_YOU_MEAN = 'Did you mean {suggested}? Reply YES, or NO to keep "{typed}".'
+CONFIRMED = "Great, {event}. What's your name?"
+KEPT = "OK, {event}. What's your name?"
 ASK_TITLE = "Nice to meet you, {first}! What's your current title?"
 ASK_TITLE_PLAIN = "What's your current title?"
 ASK_COMPANY = "And which company are you at?"
@@ -67,6 +72,7 @@ YES_WORDS = {
 }
 QUESTIONS = {
     "event": ASK_EVENT_AGAIN,
+    "event_confirm": "Reply YES or NO.",
     "name": "What's your name?",
     "title": ASK_TITLE_PLAIN,
     "company": ASK_COMPANY,
@@ -97,6 +103,23 @@ def you_are_in(count: int, event: str, demo: bool = False) -> str:
         return f"You're in! {count} people at {event} match you. Want your top 3?"
     top = "your top 3" if count >= 3 else f"your top {count}"
     return f"You're in! {count} people at {event} match you. Want {top}?"
+
+
+NO_WORDS = {"no", "n", "nope", "nah", "keep", "keepit", "nokeepit", "notquite"}
+
+
+async def _choose_event(store: Store, phone: str, text: str) -> str:
+    choice = await resolve_event(store, text)
+    if not choice:
+        return ASK_EVENT_AGAIN
+    row = {"phone": phone, "event_key": choice.key, "event_label": choice.label, "event_link": choice.link}
+    if choice.suggest_key:
+        await store.upsert_person({**row, "asking": choice.suggest_key, "step": "event_confirm"})
+        return DID_YOU_MEAN.format(suggested=choice.suggest_label, typed=choice.typed_label)
+    await store.upsert_person({**row, "asking": None, "step": "name"})
+    if choice.label.lower() != choice.typed_label.lower():
+        return ASK_NAME_FOR.format(event=choice.label)
+    return ASK_NAME
 
 
 def is_yes(text: str) -> bool:
@@ -163,15 +186,22 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
             return await _top_three(store, llm, person)
         return NOT_DONE.format(question=QUESTIONS.get(step, ASK_EVENT_AGAIN))
 
+    if step == "event_confirm":
+        suggested = person.get("asking")
+        typed = person.get("event_label") or "your event"
+        if suggested and is_yes(text):
+            label = await label_for(store, suggested) or typed
+            await store.upsert_person(
+                {"phone": phone, "event_key": suggested, "event_label": label, "asking": None, "step": "name"}
+            )
+            return CONFIRMED.format(event=label)
+        if command in NO_WORDS or not suggested:
+            await store.upsert_person({"phone": phone, "asking": None, "step": "name"})
+            return KEPT.format(event=typed)
+        step = "event"  # anything else is a new answer to "Which event?"
+
     if step == "event":
-        event = parse_event(text)
-        if not event:
-            return ASK_EVENT_AGAIN
-        key, label, link = event
-        await store.upsert_person(
-            {"phone": phone, "event_key": key, "event_label": label, "event_link": link, "step": "name"}
-        )
-        return ASK_NAME
+        return await _choose_event(store, phone, text)
 
     if step == "role":  # legacy step from before names: ask for the name instead
         await store.upsert_person({"phone": phone, "step": "name"})

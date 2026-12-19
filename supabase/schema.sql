@@ -178,6 +178,52 @@ update public.people
 set event_key = 'name:' || regexp_replace(substr(event_key, 6), '[^a-z0-9]', '', 'g')
 where event_key like 'name:%' and substr(event_key, 6) ~ '[^a-z0-9]';
 
+-- Event aliases -------------------------------------------------------------
+-- Different spellings and links of one event. The app also compares typed names
+-- with known_events() and asks "Did you mean ...?" when it isn't sure.
+-- Keep in sync with EVENT_ALIASES in app/event_match.py.
+create table if not exists public.event_aliases (
+  alias_key   text primary key,
+  event_key   text not null,
+  event_label text not null
+);
+alter table public.event_aliases enable row level security;
+revoke all on public.event_aliases from anon, authenticated;
+grant all on public.event_aliases to service_role;
+
+insert into public.event_aliases (alias_key, event_key, event_label) values
+  ('name:merryshipmas',  'name:merryshipmas', 'Merry Shipmas'),
+  ('name:merryshipma',   'name:merryshipmas', 'Merry Shipmas'),
+  ('name:merryshipmass', 'name:merryshipmas', 'Merry Shipmas'),
+  ('name:meryshipmas',   'name:merryshipmas', 'Merry Shipmas'),
+  ('luma:9t2p2jjs',      'name:merryshipmas', 'Merry Shipmas')
+on conflict (alias_key) do update set
+  event_key = excluded.event_key,
+  event_label = excluded.event_label;
+
+-- Move people who signed up under an alias onto the one event.
+update public.people p
+set event_key = a.event_key, event_label = a.event_label
+from public.event_aliases a
+where p.event_key = a.alias_key
+  and (p.event_key <> a.event_key or p.event_label is distinct from a.event_label);
+
+-- Every event key the app knows: aliases, plus what people signed up with.
+create or replace function public.known_events()
+returns table (match_key text, event_key text, event_label text)
+language sql stable
+as $$
+  select a.alias_key, a.event_key, a.event_label
+  from public.event_aliases a
+  union all
+  select p.event_key, p.event_key, mode() within group (order by p.event_label)
+  from public.people p
+  where p.event_key is not null and p.step is not null and not coalesce(p.match_everyone, false)
+  group by p.event_key;
+$$;
+revoke execute on function public.known_events() from public, anon, authenticated;
+grant execute on function public.known_events() to service_role;
+
 -- Demo bots ------------------------------------------------------------------
 -- Bot1-Bot3 match every profile at every event (match_everyone). They're shown
 -- with a "(demo)" tag, rank after real people, aren't counted in "X people match

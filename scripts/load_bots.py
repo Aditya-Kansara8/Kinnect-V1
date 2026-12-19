@@ -41,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import httpx  # noqa: E402
 
 from app.config import load_settings  # noqa: E402
+from app.event_match import EVENT_ALIASES  # noqa: E402
 from app.events import parse_event  # noqa: E402
 from app.llm import LLM, profile_text  # noqa: E402
 from app.store import FINISHED_STEPS, MemoryStore, Store, SupabaseStore  # noqa: E402
@@ -100,6 +101,8 @@ async def load_bots(
     if not parsed:
         raise SystemExit(f"Bad event name: {event!r}")
     event_key, event_label, event_link = parsed
+    if event_key in EVENT_ALIASES:  # "MerryShipmas", the Luma link, ... -> "Merry Shipmas"
+        event_key, event_label = EVENT_ALIASES[event_key]
     added = skipped = no_embedding = 0
 
     for i, row in enumerate(rows):

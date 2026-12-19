@@ -37,6 +37,7 @@ class Store(Protocol):
     async def log_turn(self, phone: str, direction: str, text: str, source: str) -> None: ...
     async def list_turns(self, limit: int) -> list[dict[str, Any]]: ...
     async def increment_visits(self) -> int: ...
+    async def known_events(self) -> list[dict[str, Any]]: ...
 
 
 class MemoryStore:
@@ -101,6 +102,22 @@ class MemoryStore:
         async with self._lock:
             self.visits += 1
             return self.visits
+
+    async def known_events(self) -> list[dict[str, Any]]:
+        """Same rows as the SQL function known_events in supabase/schema.sql."""
+        from .event_match import EVENT_ALIASES
+
+        rows = [
+            {"match_key": alias, "event_key": key, "event_label": label}
+            for alias, (key, label) in EVENT_ALIASES.items()
+        ]
+        labels: dict[str, list[str]] = {}
+        for p in self.people.values():
+            if p.get("event_key") and p.get("step") and not p.get("match_everyone"):
+                labels.setdefault(p["event_key"], []).append(p.get("event_label") or p["event_key"])
+        for key, names in labels.items():
+            rows.append({"match_key": key, "event_key": key, "event_label": max(set(names), key=names.count)})
+        return rows
 
 
 def _to_pgvector(vec: list[float] | None) -> str | None:
@@ -190,3 +207,8 @@ class SupabaseStore:
         r = await self.client.post(f"{self.rest}/rpc/increment_visits", json={}, headers=self.headers)
         r.raise_for_status()
         return int(r.json())
+
+    async def known_events(self) -> list[dict[str, Any]]:
+        r = await self.client.post(f"{self.rest}/rpc/known_events", json={}, headers=self.headers)
+        r.raise_for_status()
+        return r.json()
