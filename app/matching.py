@@ -14,8 +14,22 @@ MATCH_MIN_SCORE = 0.2
 _STOP = {"a", "an", "the", "of", "and", "or", "at", "in", "for", "to", "with", "who", "people", "person", "someone"}
 
 
+# Words for the same thing, so "ML engineer" fits someone who wants an "AI engineer".
+_PHRASES = [
+    (re.compile(r"\b(machine learning|artificial intelligence|deep learning|generative ai|gen ai)\b"), "ai"),
+]
+_SAME = {
+    "ml": "ai", "llm": "ai", "genai": "ai", "dl": "ai", "nlp": "ai",
+    "developer": "engineer", "dev": "engineer", "swe": "engineer", "programmer": "engineer",
+    "coder": "engineer", "builder": "engineer",
+}
+
+
 def _tokens(text: str) -> set[str]:
-    words = re.findall(r"[a-z0-9+#]+", (text or "").lower())
+    text = (text or "").lower()
+    for pattern, word in _PHRASES:
+        text = pattern.sub(word, text)
+    words = re.findall(r"[a-z0-9+#]+", text)
     out = set()
     for w in words:
         if w in _STOP:
@@ -24,7 +38,7 @@ def _tokens(text: str) -> set[str]:
             w = w[:-3] + "y"
         elif len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
             w = w[:-1]
-        out.add(w)
+        out.add(_SAME.get(w, w))
     return out
 
 

@@ -92,3 +92,21 @@ def test_fallback_profile_handles_empty():
 def test_redact_keeps_non_names():
     assert redact_text("I'm a designer") == "I'm a designer"
     assert redact_text("Hi, my name is Ana") == "Hi, my name is [name]"
+
+
+def test_related_roles_fit():
+    from app.matching import MATCH_MIN_SCORE, role_matches, score
+
+    assert role_matches("ai engineer", ["ml engineer"])
+    assert role_matches("machine learning engineer", ["AI engineers"])
+    assert role_matches("software developer", ["software engineer"])
+    assert not role_matches("analytics lead", ["ai engineer"])
+
+    # The live Merry Shipmas case: AK should now match Priya and Smty.
+    ak = {"role": "ml engineer", "tags": ["ml", "ai", "model training", "fine tuning", "weights"],
+          "wants_roles": ["ml engineer", "software engineer", "ai researcher"]}
+    priya = {"role": "ai engineer", "tags": ["rag", "gen ai", "backend dev"], "wants_roles": ["project architect"]}
+    smty = {"role": "analytics lead", "tags": ["rag", "pyvector", "chess", "vibe coding"], "wants_roles": ["ai engineer"]}
+    assert score(ak, priya) >= MATCH_MIN_SCORE
+    assert score(ak, smty) >= MATCH_MIN_SCORE
+    assert score(ak, priya) == score(priya, ak)

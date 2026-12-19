@@ -33,7 +33,7 @@ In top-3 lists and "New match" texts, people are shown by first name, title and 
 score = 0.5 × role fit + 0.3 × tag overlap + 0.2 × vector similarity
 ```
 
-- **Role fit** is 1 if each is who the other wants to meet, 0.5 if it's only true one way, and 0 otherwise. "ML engineer" counts as an "engineer", and plurals are ignored.
+- **Role fit** is 1 if each is who the other wants to meet, 0.5 if it's only true one way, and 0 otherwise. "ML engineer" counts as an "engineer", and plurals are ignored. Related words count as the same (`_SAME` in `app/matching.py`): ML, AI, LLM, gen AI and machine learning are one field, and developer, dev and SWE are "engineer". So an "ML engineer" fits someone who wants an "AI engineer". The same applies to interest tags.
 - **Tag overlap** is the Jaccard overlap of the two tag sets.
 - **Vector similarity** is the cosine similarity, clamped to 0..1.
 
