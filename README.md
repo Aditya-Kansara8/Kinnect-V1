@@ -56,6 +56,8 @@ A person "matches you" at a score of 0.2 or more (`MATCH_MIN_SCORE`). On YES, th
 
 `schema.sql` inserts them, so running it is enough. The app also creates them on startup if they're missing, and fills in their embeddings when an LLM key is set. Set `DEMO_BOTS=0` to stop the app creating them.
 
+**15 demo attendees for Merry Shipmas.** `supabase/demo_attendees.sql` adds "Bot 1"–"Bot 15" (+1-555-0100 to 0114) at Merry Shipmas, built from the challenge's `attendees.csv` without names, emails or LinkedIn. Paste it into the Supabase SQL editor; it's safe to re-run. Unlike Bot1–Bot3 they only match at Merry Shipmas and score like anyone else, they're shown with "(demo)", and they're never texted. They have no embeddings. `scripts/load_bots.py` does the same from any CSV, with LLM-built profiles.
+
 **Test data stays separate.** Browser-tester profiles only match and notify other browser-tester profiles, and texters only match texters. A browser tester's heads-ups are recorded in the turns log instead of being texted.
 
 **Without an LLM key.** If neither `NEBIUS_API_KEY` nor `LLM_API_KEY` is set or the provider fails, the flow keeps working. Answers are used as written, and there's no vector similarity.
