@@ -25,8 +25,8 @@ def test_landing_page_sections(client):
         "<kbd>MATCHES</kbd>", "<kbd>RESET</kbd>", "<kbd>START</kbd>",
         "Your number is never shared, and Kinnect never texts anyone for you.",
         "Then find them in the room",
-        "Try it in the browser", "Same logic as texting. Nothing is sent to a phone.",
-        "Built at Supabase Builder Day NYC",
+        "Try it in the browser", "Can't text a US number? Try it right here.",
+        "Built for Merry Shipmas",
         "Scan to start on your phone.",
     ]:
         assert text in page, text

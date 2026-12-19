@@ -78,3 +78,20 @@ def test_page_counts_unique_texters(client):
     text_in(client, "+14155550102", "hi")
     web(client, "web-notatexter", "hi")
     assert "2 people have texted Kinnect · " in client.get("/").text
+
+
+def test_progress_counts_the_six_questions(client):
+    sid = "web-progress-v6"
+    steps = []
+    for t in ("START", "Merry Shipmas", "Sam", "founder building climate software", "Acme", "climate", "investors"):
+        steps.append(brain(client, sid, t)["progress"])
+    assert steps == [{"step": n, "total": 6} for n in range(1, 7)] + [None]
+    # "Not sure" keeps them on question 1.
+    brain(client, "web-progress-v6b", "hi")
+    assert brain(client, "web-progress-v6b", "not sure")["progress"] == {"step": 1, "total": 6}
+
+
+def test_tester_sits_right_under_the_hero(client):
+    html = client.get("/").text
+    assert html.index('id="try"') < html.index('class="card apps"') < html.index('id="how"')
+    assert "Built for Merry Shipmas" in html and "Supabase Builder Day" not in html

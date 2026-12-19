@@ -151,6 +151,11 @@
   .demo { max-width: 620px; margin: 0 auto; padding: 26px; }
   .demo h2 { font-size: 1.5rem; margin-bottom: 4px; }
   .demo .sub { color: var(--muted); margin: 0 0 18px; }
+  #try { padding-top: 8px; }
+  .progress { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+  .progress[hidden] { display: none; }
+  .progress-track { flex: 1; height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .progress-fill { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .25s ease; }
   #log { display: flex; flex-direction: column; gap: 8px; min-height: 80px; max-height: 420px; overflow-y: auto; margin-bottom: 16px; padding: 4px 2px; }
   .bubble { max-width: 85%; padding: 9px 13px; border-radius: 18px; white-space: pre-wrap; word-wrap: break-word; font-size: .95rem; }
   .bubble.in { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
@@ -239,6 +244,27 @@
       </div>
     </div>
   </div>
+
+  <section id="try" aria-labelledby="tester-title">
+    <div class="wrap">
+      <div class="card demo">
+        <h2 id="tester-title">Try it in the browser</h2>
+        <p class="sub">Can't text a US number? Try it right here. Same logic as texting, and nothing is sent to a phone.</p>
+        <div class="progress" id="progress" hidden>
+          <span id="progress-label">Question 1 of 6</span>
+          <span class="progress-track" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></span>
+        </div>
+        <div id="log" aria-live="polite"></div>
+        <div id="chips" class="quick-replies" aria-label="Quick replies"></div>
+        <form id="tester">
+          <label for="msg" class="sr-only">Message</label>
+          <input id="msg" autocomplete="off" placeholder="Say hi" maxlength="1000" required>
+          <button id="send" type="submit">Send</button>
+        </form>
+        <button class="reset" id="reset" type="button">Start a new test conversation</button>
+      </div>
+    </div>
+  </section>
 
   <div class="wrap reveal">
     <div class="card apps">
@@ -340,27 +366,11 @@
     </div>
   </section>
 
-  <section id="try" aria-labelledby="tester-title">
-    <div class="wrap">
-      <div class="card demo reveal">
-        <h2 id="tester-title">Try it in the browser</h2>
-        <p class="sub">Same logic as texting. Nothing is sent to a phone.</p>
-        <div id="log" aria-live="polite"></div>
-        <div id="chips" class="quick-replies" aria-label="Quick replies"></div>
-        <form id="tester">
-          <label for="msg" class="sr-only">Message</label>
-          <input id="msg" autocomplete="off" placeholder="Say hi" maxlength="1000" required>
-          <button id="send" type="submit">Send</button>
-        </form>
-        <button class="reset" id="reset" type="button">Start a new test conversation</button>
-      </div>
-    </div>
-  </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>Built at Supabase Builder Day NYC</span>
+    <span>Built for Merry Shipmas</span>
     <span><span id="texters">{{TEXTERS}}</span><span id="visits">{{VISITS}}</span></span>
   </div>
 </footer>
@@ -410,6 +420,16 @@
     }));
   }
 
+  // "Question 2 of 6" while the questionnaire is running.
+  const progress = document.getElementById("progress");
+  function showProgress(p) {
+    if (!p) { progress.hidden = true; return; }
+    progress.hidden = false;
+    document.getElementById("progress-label").textContent = "Question " + p.step + " of " + p.total;
+    document.getElementById("progress-fill").style.width = Math.round((p.step / p.total) * 100) + "%";
+  }
+  showChips(["START"]);
+
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = input.value.trim();
@@ -428,6 +448,7 @@
       bubble(r.ok ? data.reply : "Something went wrong. Try again.", "out");
       if (r.ok && data.model) NebiusModelBadge(data.model, data.latency_ms);
       showChips(r.ok ? data.suggestions : []);
+      showProgress(r.ok ? data.progress : null);
     } catch {
       bubble("Couldn't reach Kinnect. Try again.", "out");
     } finally {
@@ -439,7 +460,8 @@
   document.getElementById("reset").addEventListener("click", () => {
     sessionId = newId();
     log.replaceChildren();
-    showChips([]);
+    showChips(["START"]);
+    showProgress(null);
     input.focus();
   });
 

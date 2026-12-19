@@ -76,6 +76,14 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
+## What's new in v6
+
+From tester feedback on v5: "Move the live browser tester closer to the hero so non-US visitors who cannot text a +1 number can try it without scrolling past 3 sections" and "Update the footer line … to Merry Shipmas and show a 1/6 step counter."
+
+- **The browser tester sits right under the hero,** headed "Can't text a US number? Try it right here." A START button is ready to tap, so nobody has to type to begin.
+- **Step counter:** "Question 2 of 6" with a progress bar while the questionnaire runs (or while "not sure" is being answered). `POST /api/brain` returns it as `progress: {"step": n, "total": 6}`, or null outside the questions.
+- **Footer** says "Built for Merry Shipmas".
+
 ## What's new in v5
 
 The tricky step for a new user was the first question, "Which event are you going to?". Someone who didn't know what to type ended up alone at an event called "idk, a hackathon". Online testers who typed the right event still only saw the three demo bots.
@@ -129,6 +137,8 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 19 | The landing page scrolled sideways on phones | Hero glow clipped | v5 |
 | 20 | No count of unique Linq senders | `count_texters()` shown in the footer | v5 |
 | 21 | Testers didn't know how they'd actually meet their matches | Match lists end with "How to meet…"; demo lists say they're demos; page explains it | v5 |
+| 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
+| 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 
 Still open: phone numbers appear in hosting logs through HTTP client request URLs.
 

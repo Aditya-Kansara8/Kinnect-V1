@@ -72,6 +72,8 @@ class BrainOut(BaseModel):
     reply: str
     # Tap-to-send answers for the browser demo (never personal answers).
     suggestions: list[str] = []
+    # Which of the six questions the tester is on, e.g. {"step": 2, "total": 6}; null when not in the questionnaire.
+    progress: dict[str, int] | None = None
     # Set when a model (Nebius Token Factory, if configured) built this reply.
     model: str | None = None
     latency_ms: int | None = None
@@ -113,17 +115,36 @@ async def brain(body: BrainIn, request: Request, background: BackgroundTasks) ->
     result = await handle_message(request.app.state.store, request.app.state.llm, session, body.text, "web")
     if result.followup:
         background.add_task(_run_followup, request.app, result.followup)
-    suggestions = await _suggestions(request.app.state.store, session)
-    return BrainOut(reply=result.reply, model=result.model, latency_ms=result.latency_ms, suggestions=suggestions)
-
-
-async def _suggestions(store, session: str) -> list[str]:
-    """Quick replies for the step the browser tester is on now."""
     try:
-        person = await store.get_person(session)
+        person = await request.app.state.store.get_person(session)
     except Exception:
-        return []
+        person = None
     step = (person or {}).get("step")
+    return BrainOut(
+        reply=result.reply, model=result.model, latency_ms=result.latency_ms,
+        suggestions=_suggestions(step), progress=_progress(person),
+    )
+
+
+QUESTION_STEPS = ("event", "name", "title", "company", "interests", "wants")
+
+
+def _progress(person: dict | None) -> dict[str, int] | None:
+    """Question number (1-6) the browser tester is answering now."""
+    if not person:
+        return None
+    step = person.get("step")
+    if step == "event_confirm":
+        step = "event"
+    if person.get("asking") and step in ("ready", "waiting"):
+        return None  # finishing an older profile: not the six-question flow
+    if step not in QUESTION_STEPS:
+        return None
+    return {"step": QUESTION_STEPS.index(step) + 1, "total": len(QUESTION_STEPS)}
+
+
+def _suggestions(step: str | None) -> list[str]:
+    """Quick replies for the step the browser tester is on now."""
     if step == "event":
         return [FEATURED_EVENT, "Not sure"]
     if step == "event_confirm":

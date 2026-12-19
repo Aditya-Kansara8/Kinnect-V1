@@ -1,6 +1,6 @@
 # Problems we hit building Kinnect, and how we fixed them
 
-A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees) and v5 (an easier first step).
+A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees) v5 (an easier first step, how to meet matches) and v6 (tester closer to the top, step counter).
 
 ---
 
@@ -245,6 +245,27 @@ The loader script is still there for other CSVs.
 - **Real matches:** every list now ends with "How to meet: they're at <event> too. Look for them by name, say hi and use the line above. Kinnect never shares numbers, so this happens in person." (`HOW_TO_MEET` in `app/brain.py`).
 - **Demo-only lists:** they end with "These are demo profiles to show how it works. Real people at <event> will show up here as they join." (`DEMO_NOTE`).
 - **Landing page:** step 3 now says to find them in the room using the first name, title, company and opener. The privacy note says Kinnect never shares numbers or texts anyone for you.
+
+---
+
+## 22. Visitors outside the US had to scroll to try it (v6)
+
+**Problem.** Tester feedback: "Move the live browser tester closer to the hero so non-US visitors who cannot text a +1 number can try it without scrolling past 3 sections." The tester was the last section on the page.
+
+**Fix.**
+- **Position:** the "Try it in the browser" card now comes right after the hero, before "Works in the app you already use".
+- **Copy:** it says "Can't text a US number? Try it right here."
+- **First tap:** it starts with a START quick reply, so the first message is one tap.
+- **Hero button:** "Try it in the browser" scrolls straight to it.
+
+## 23. No sense of how many questions were left (v6)
+
+**Problem.** The same tester asked for a "1/6 step counter". The flow has six questions, but nothing showed where you were.
+
+**Fix.**
+- **The response:** `/api/brain` returns `progress` (`{"step": 1–6, "total": 6}`), worked out from the tester's saved step. Step `event_confirm` counts as question 1. It's null once the profile is finished, or while an older profile is being completed.
+- **The demo:** it shows "Question n of 6" with a thin progress bar above the chat, hidden when null.
+- **Footer:** it now says "Built for Merry Shipmas", as also suggested.
 
 ---
 
