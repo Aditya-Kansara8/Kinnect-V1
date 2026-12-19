@@ -64,6 +64,12 @@ DEMO_OFFER = " Want to see 3 demo matches meanwhile? Reply YES."
 NO_STRONG_FIT = "You're in! No strong fit at {event} yet, but {others} here. Want to see who? Reply YES."
 WEAK_HEADER = "No strong fit at {event} yet, but here's who's there:"
 DEMO_HEADER = "No one at {event} yet, so here are {n} demo matches to show how it works:"
+# How you actually meet them: shown under every match list.
+HOW_TO_MEET = (
+    "How to meet: they're at {event} too. Look for them by name, say hi and use the line above. "
+    "Kinnect never shares numbers, so this happens in person."
+)
+DEMO_NOTE = "These are demo profiles to show how it works. Real people at {event} will show up here as they join."
 NOT_DONE = "Almost there. {question}"
 HEADS_UP = "New match at {event}: {who}, {reason}. Reply MATCHES to see your list."
 
@@ -406,6 +412,7 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
         out = [f"Your top {len(top)} at {event}:" if len(top) > 1 else f"Your match at {event}:"]
     for i, (m, why) in enumerate(zip(top, lines), start=1):
         out.append(f"{i}. {describe(m)}: {why}")
+    out.append(HOW_TO_MEET.format(event=event) if real(top) else DEMO_NOTE.format(event=event))
     return "\n".join(out)
 
 

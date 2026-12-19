@@ -86,6 +86,8 @@ The tricky step for a new user was the first question, "Which event are you goin
 - **Online testers see the event's demo attendees** (+1-555 profiles), not only Bot1–Bot3. Real texters and browser testers still never see each other.
 - **Unique texters:** the footer shows "N people have texted Kinnect", counted from distinct Linq senders (`count_texters()`), next to the visit counter.
 - **Mobile fix:** the hero glow no longer makes the page scroll sideways.
+- **How you meet your matches** (tester feedback: "maybe a little more transparency on how we will meet the connections"). Every match list now ends with "How to meet: they're at <event> too. Look for them by name, say hi and use the line above. Kinnect never shares numbers, so this happens in person." Demo lists say instead that the profiles are demos and real people will show up as they join. The landing page explains the same thing in step 3 and the privacy note.
+- **"Try it in the browser"** is a button under Text START.
 
 Re-run `supabase/schema.sql` for v5: it changes `match_people` and adds `count_texters()`.
 
@@ -126,6 +128,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 18 | New users didn't know what to type for the event; online testers saw only 3 bots | Greeting names the event; "not sure" gets a YES/NO offer; quick replies; demo attendees visible online | v5 |
 | 19 | The landing page scrolled sideways on phones | Hero glow clipped | v5 |
 | 20 | No count of unique Linq senders | `count_texters()` shown in the footer | v5 |
+| 21 | Testers didn't know how they'd actually meet their matches | Match lists end with "How to meet…"; demo lists say they're demos; page explains it | v5 |
 
 Still open: phone numbers appear in hosting logs through HTTP client request URLs.
 

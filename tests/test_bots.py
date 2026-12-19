@@ -2,7 +2,7 @@
 
 import asyncio
 
-from app import linq
+from app import brain, linq
 from app.bots import is_bot_phone
 from app.config import Settings
 from scripts.load_bots import answers_for, bot_phone, load_bots, read_rows
@@ -70,6 +70,7 @@ def test_bots_match_real_texters_but_are_never_texted(client, tmp_path, monkeypa
         "Your top 2 at Merry Shipmas:",
         "1. Bot 1, Angel investor at Fund X (demo): why-investor",
         "2. Bot 3, ML engineer at Lab Z (demo): why-ml engineer",
+        brain.HOW_TO_MEET.format(event="Merry Shipmas"),
     ]
     assert all(not is_bot_phone(to) for to, _ in client.sent)
     assert client.app_state.store.notifications == []  # no heads-up claimed for bots

@@ -69,6 +69,8 @@ def test_first_timer_is_offered_demo_matches(client):
     text_in(client, "+14155550101", "yes")
     lines = last(client, "+14155550101").splitlines()
     assert lines[0] == "No one at Croissant Club yet, so here are 3 demo matches to show how it works:"
+    assert lines[-1] == "These are demo profiles to show how it works. Real people at Croissant Club will show up here as they join."
+    lines = lines[:-1]
     assert [line[:3] for line in lines[1:]] == ["1. ", "2. ", "3. "]
     assert sorted(line.split(":")[0][3:] for line in lines[1:]) == [
         "Bot1, ML Engineer at Ledgerly (demo)",

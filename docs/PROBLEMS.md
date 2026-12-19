@@ -237,6 +237,17 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 21. Testers didn't know how they'd actually meet their matches (v5)
+
+**Problem.** Tester feedback: "Super cool idea, easy to use … maybe a little more transparency on how we will meet the connections." The top 3 list gave names and reasons but never said what to do next. Demo lists didn't say that demo profiles can't be met.
+
+**Fix.**
+- **Real matches:** every list now ends with "How to meet: they're at <event> too. Look for them by name, say hi and use the line above. Kinnect never shares numbers, so this happens in person." (`HOW_TO_MEET` in `app/brain.py`).
+- **Demo-only lists:** they end with "These are demo profiles to show how it works. Real people at <event> will show up here as they join." (`DEMO_NOTE`).
+- **Landing page:** step 3 now says to find them in the room using the first name, title, company and opener. The privacy note says Kinnect never shares numbers or texts anyone for you.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

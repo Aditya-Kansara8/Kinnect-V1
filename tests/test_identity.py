@@ -49,7 +49,7 @@ def test_earlier_signup_still_matches_and_shows_role_until_updated(client):
         text_in(client, "+14155550003", t)
     assert last(client, "+14155550003") == "You're in! 1 person at lu.ma/demo matches you. Want your match?"
     text_in(client, "+14155550003", "yes")
-    assert last(client, "+14155550003") == "Your match at lu.ma/demo:\n1. Investor: why-investor"
+    assert last(client, "+14155550003").splitlines()[:2] == ["Your match at lu.ma/demo:", "1. Investor: why-investor"]
     # The older signup got a heads-up with the newcomer's name, title and company.
     assert last(client, "+14155550002") == (
         "New match at lu.ma/demo: Grace, Founder building climate software at Tabletalk, why-founder. "

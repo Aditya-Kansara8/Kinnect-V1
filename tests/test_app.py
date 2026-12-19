@@ -164,6 +164,7 @@ def test_matching_counts_and_top_three(client):
         "Your top 2 at lu.ma/demo:",
         "1. Priya, Climate vc partner at Ledgerly: why-investor",
         "2. Ravi, Ml engineer at a startup at Lab Z: why-ml engineer",
+        brain.HOW_TO_MEET.format(event="lu.ma/demo"),
     ]
     assert "web-" not in top and "Shah" not in top
     assert web(client, "web-fnd001", "what?") == NUDGE
