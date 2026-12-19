@@ -76,6 +76,32 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
+## Problems and fixes
+
+What went wrong while building and testing, in brief. Details, causes and code pointers are in [docs/PROBLEMS.md](docs/PROBLEMS.md).
+
+| # | Problem | Fix |
+|---|---|---|
+| 1 | Linq docs unreachable; we sent a `from` field v3 doesn't take | Read shapes from the `@linqapp/sdk` types; body is just `to` + `message.parts` |
+| 2 | Two Linq webhook formats, echoes and retries | Parse both; ignore outbound; dedupe by `event_id`; Standard Webhooks signature check |
+| 3 | Names leaked into `/api/turns` through replies | Separate log text: names logged as `[name]` |
+| 4 | Grammar: "A ml engineer", "1 person match you" | Acronyms kept, article dropped, singular counts |
+| 5 | v1 signups had no name, title or company | Asked for them on their next text, then profile rebuilt |
+| 6 | First-timers couldn't picture the payoff | Demo bots Bot1–Bot3, "(demo)", offered when you're first, never texted |
+| 7 | Demo offer missing live: startup seeding ran before the schema update | Bots inserted by `schema.sql` itself |
+| 8 | "Merry Shipmas", "MerryShipmas", typos and the Luma link were separate events | Keys ignore spaces; `event_aliases`; typo check with "Did you mean …?" |
+| 9 | "You're one of the first" with others at the event | Only when truly alone; otherwise "No strong fit yet, but N others are here" |
+| 10 | Profiles built from raw text (no working model) | Fixed model setup; fallback kept so the chat never breaks |
+| 11 | Nebius `402 Payment Required` | Billing was suspended at $0; topped up |
+| 12 | OpenAI `401` after we revoked a possibly exposed key | Removed `LLM_API_KEY`; matching runs without embeddings; git history checked, no keys |
+| 13 | "ML engineer" didn't fit "AI engineer" | Synonyms: ML/AI/LLM/gen AI are one field, developer = engineer |
+| 14 | Match reasons invented shared interests | Model gets the real `shared_tags` and must not invent overlap |
+| 15 | Junk and early-version profiles in match lists | Previewed and deleted in SQL |
+| 16 | Loading 15 demo attendees needed a laptop script | Paste-in `supabase/demo_attendees.sql` |
+| 17 | Features failed until the database was updated | `schema.sql` re-runnable; re-run after every change |
+
+Still open: phone numbers appear in hosting logs through HTTP client request URLs.
+
 ## Routes
 
 | Route | What it does |

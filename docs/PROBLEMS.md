@@ -1,0 +1,212 @@
+# Problems we hit building Kinnect, and how we fixed them
+
+A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes".
+
+---
+
+## 1. Linq: the API reference was hard to reach, and we sent a field the API doesn't take
+
+**Problem.** The Linq docs site wasn't reachable from our build environment, so the first version of `send_text` was written from memory and sent a `from` field with the message.
+
+**Cause.** In the Partner API v3, the sending number is tied to the account. `POST /api/partner/v3/messages` takes only the recipients and message parts.
+
+**Fix.** We read the request and webhook shapes from the type definitions in the `@linqapp/sdk` npm package, and removed `from`. The body is now:
+
+```json
+{"to": ["+1..."], "message": {"parts": [{"type": "text", "value": "..."}]}}
+```
+
+sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` pins this shape.
+
+---
+
+## 2. Linq: two webhook payload formats
+
+**Problem.** Inbound texts arrive as `message.received` webhooks, but examples show two layouts.
+
+**Cause.** The 2026-02-03 webhook version uses `data.sender_handle.handle`, `data.direction` and `data.parts`. The older one uses `data.from`, `is_from_me` and `data.message.parts`.
+
+**Fix.** `linq.parse_inbound` reads both. It also handles three cases:
+- **Outbound echoes are ignored** (by direction, or `is_from_me`), so Kinnect never replies to itself.
+- **Duplicate deliveries are dropped** by `event_id` (or the `webhook-id` header). The last 5,000 ids are remembered.
+- **Signatures are checked** with Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature` = `v1,<base64 HMAC-SHA256>`, `whsec_` secret) when `LINQ_WEBHOOK_SECRET` is set. A bad signature gets a 401.
+
+---
+
+## 3. Names leaking into the public message log
+
+**Problem.** `GET /api/turns` masks phone numbers, but Kinnect's own reply "Nice to meet you, Priya!" put the person's name in the log.
+
+**Fix.** A turn can carry a separate text for the log (`Result.log_inbound` / `log_reply`). The name answer is logged as `[name]`, and the reply is logged with `[name]` in place of the name. `app/redact.py` also masks phone numbers, emails and "my name is …" patterns in anything else.
+
+---
+
+## 4. Grammar slips in replies
+
+**Problem.** Some replies read badly: "A ml engineer…", "1 person at X match you", and the landing page said "Three texts…" for a three-step flow.
+
+**Fix.**
+- **Acronyms:** roles are shown with acronyms kept in capitals (`ACRONYMS` in `app/people.py`), and the article in front of them was dropped.
+- **Counts:** "1 person … matches you" is singular.
+- **Copy:** the landing page now says "Three steps from hello to your people."
+
+---
+
+## 5. People who signed up before names existed
+
+**Problem.** Version 2 added name, title and company. People who had finished the questionnaire earlier had none of these, so match lists showed them only by role.
+
+**Fix.** When one of these people texts again, they get "Quick update: Kinnect now shows names. What's your name?", then the title and company questions. `people.asking` tracks which question is pending. Their profile is then rebuilt, and they stay matchable throughout. A leftover `role` step from v1 jumps straight to the name question.
+
+---
+
+## 6. First-timers couldn't picture the payoff
+
+**Problem.** Tester feedback: being first at an event was handled gracefully, but "show an example match so first-timers can picture the payoff."
+
+**Fix.** We added three demo profiles, Bot1, Bot2 and Bot3 (`people.match_everyone = true`), that match every profile at every event.
+- **The offer:** when you're first, the reply adds "Want to see 3 demo matches meanwhile? Reply YES."
+- **The list:** YES shows 3 demo matches under a "here are 3 demo matches to show how it works" header.
+- **Ranking:** bots are marked "(demo)" and rank after real people, so they only fill empty slots.
+- **Counting:** they aren't counted in "X people match you".
+- **Texting:** they're never texted; every +1-555 number is blocked in `linq.send_text`.
+
+---
+
+## 7. The demo matches didn't show up on the live site
+
+**Problem.** After deploying the demo bots, a real test still got the old "You're one of the first…" reply with no demo offer.
+
+**Cause.**
+- **Seeding failed:** the app created the bots at startup, but on the live deploy that ran before the database schema had been updated with the new columns. The insert failed and was never retried.
+- **Two events:** separately, "MerryShipmas" and "Merry Shipmas" were stored as different event keys.
+
+**Fix.** `supabase/schema.sql` now inserts Bot1–Bot3 itself, so re-running the schema is enough. The startup seeding stays as a backup and logs failures. Event-name keys now ignore spaces and punctuation (fix 8).
+
+---
+
+## 8. One event, many spellings
+
+**Problem.** People typed "Merry Shipmas", "MerryShipmas", "Merry Shipma", "merryshipmas" or pasted the Luma link (`luma.com/9t2p2jjs?tk=…`). Each became its own event, so they never matched each other.
+
+**Fix.** Three layers:
+1. **Normalising:** a typed name becomes `name:` plus its lowercase letters and digits, so spaces and punctuation don't matter. Luma links become `luma:<slug>`, and query strings like `?tk=` are dropped.
+2. **Known aliases:** the `event_aliases` table (mirrored by `EVENT_ALIASES` in `app/event_match.py`) maps known spellings and the Luma link to one event, "Merry Shipmas". Re-running `schema.sql` moves anyone saved under an alias.
+3. **Typos of other events:** a typed name of 5 or more letters is compared with events people already joined (the `known_events()` SQL function, with `difflib` similarity).
+   - **Near-certain (0.9 or more, e.g. "Croisant Club"):** merged on its own, with the reply "Got it: Croissant Club."
+   - **Plausible (0.75 or more, or one name inside the other, e.g. "Merry Shipmas NYC"):** Kinnect asks 'Did you mean Merry Shipmas? Reply YES, or NO to keep "Merry Shipmas NYC".'
+   - **Unsure answers:** while Kinnect waits for that answer, the person is at step `event_confirm`.
+
+**Side issue.** After this change, old rows saved as `name:merry shipmas` (with the space) didn't match new signups until the schema was re-run. The schema now rewrites old keys in place.
+
+---
+
+## 9. "You're one of the first" when other people were there
+
+**Problem.** A tester at Merry Shipmas was told they were "one of the first", although two other people had already signed up.
+
+**Cause.** "Matches you" means scoring 0.2 or more (0.5 role fit + 0.3 shared interests + 0.2 similarity). Nobody cleared that bar, and the code treated "no matches" as "nobody here".
+
+**Fix.** "One of the first" is now sent only when nobody else at the event has finished. Otherwise the reply is "You're in! No strong fit at Merry Shipmas yet, but 2 others are here. Want to see who? Reply YES." YES lists them under "No strong fit … but here's who's there:". Heads-up texts still only go to people who clear the bar, so nobody is texted about a weak match.
+
+---
+
+## 10. Profiles built without a model
+
+**Problem.** One profile's "wants to meet" came out as `["someone with similar interest", "in ai ml industry", "software"]`: the raw answer split at commas.
+
+**Cause.** No model call succeeded (see 11 and 12), so Kinnect used its fallback, which keeps answers as written. Matching on raw phrases like these finds nobody.
+
+**Fix.** We fixed the model setup (11 and 12). The fallback stays on purpose, so a provider outage never breaks the conversation. Logs show `LLM call to <model> failed: …` when it happens.
+
+---
+
+## 11. Nebius Token Factory: `402 Payment Required`
+
+**Problem.** After routing profile extraction and match reasons to Nebius (`Qwen/Qwen3-30B-A3B-Instruct-2507` at `https://api.tokenfactory.nebius.com/v1`), every call returned `402 Payment Required`.
+
+**Cause.** The Nebius organization showed "Billing: Suspended" with a $0.00 balance. The key was valid, but the account had no credit.
+
+**Fix.** Topped up the account balance; a small amount covers a demo, since each signup is about two short calls. No code or Render changes were needed once the account had credit. The log line `Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in <ms> ms` confirms it's working.
+
+**Related design note.** Nebius embedding models return more dimensions (often 4096) than our `vector(1536)` column. pgvector's HNSW index tops out at 2,000 dimensions. So embeddings stay on the `LLM_*` provider instead of Nebius, and wrong-sized embeddings are never stored.
+
+---
+
+## 12. OpenAI embeddings: `401 Unauthorized`
+
+**Problem.** Embedding calls failed with `401 Unauthorized`.
+
+**Cause.** The OpenAI key had been suspended on purpose, after a concern that it might have been exposed.
+
+**Fix.**
+- **Removed the dead key:** `LLM_API_KEY` was taken off Render. Without it, Kinnect skips embeddings and matches on role fit and interests, which Nebius fills in.
+- **Checked for leaks:** we searched the repository's full git history for API keys and found none. Keys only ever lived in Render's environment, and `render.yaml` marks every secret `sync: false`.
+
+---
+
+## 13. "ML engineer" didn't fit "AI engineer"
+
+**Problem.** With profiles built by Nebius, an ML engineer who wanted "ml engineer, software engineer, ai researcher" still didn't match an AI engineer, or an analytics lead who wanted an "ai engineer".
+
+**Cause.** Role fit compared words literally: "ml" ≠ "ai".
+
+**Fix.** A small synonym list in `app/matching.py` (`_PHRASES`, `_SAME`), used for roles and interest tags:
+- ML, AI, LLM, gen AI, NLP, deep learning and machine learning count as one field;
+- developer, dev, SWE and programmer count as "engineer".
+
+`tests/test_matching.py` has a test built from the live data.
+
+---
+
+## 14. Match reasons that made things up
+
+**Problem.** For a weak match, the model wrote "You both use RAG in their projects", but only one of the two had RAG in their profile.
+
+**Cause.** The prompt asked for something "warm and specific", and the model invented common ground when there wasn't any.
+
+**Fix.** Each match now goes to the model with `shared_tags`, the interests the two people really share. The prompt says to mention only things both profiles contain and never invent overlap. When nothing is shared, it says what makes the other person worth meeting or what to ask them, e.g. "They lead analytics: ask how they use RAG to improve decision-making workflows." The no-model fallback line was fixed the same way.
+
+---
+
+## 15. Old and junk test profiles
+
+**Problem.** The live table held leftovers from early versions: rows with no name, empty profiles, and joke entries. They showed up in match lists, e.g. "3. Marketer".
+
+**Fix.** We previewed and then deleted them in the Supabase SQL editor, keeping only real people and demo bots:
+
+```sql
+delete from people
+where not coalesce(match_everyone, false)
+  and (name is null or lower(name) in ('simon', 'bite'));
+```
+
+Their match-notification rows are deleted with them (foreign keys cascade).
+
+---
+
+## 16. Loading the 15 demo attendees needed a laptop script
+
+**Problem.** `scripts/load_bots.py` builds the 15 attendee profiles from `attendees.csv`, but it has to run somewhere with the Supabase service key and a model key.
+
+**Fix.** `supabase/demo_attendees.sql` is a paste-in insert for "Bot 1"–"Bot 15" (+1-555-0100 to 0114) at Merry Shipmas:
+- **Profiles:** each has its CSV title and company, interests from the CSV, and a hand-written "wants to meet" list for its role.
+- **Privacy:** names, emails and LinkedIn are left out.
+- **Re-running:** it's safe (`on conflict (phone) do nothing`).
+- **Checks:** we verified it on Postgres 16 with pgvector before using it.
+
+The loader script is still there for other CSVs.
+
+---
+
+## 17. Changes that need the database updated
+
+**Problem.** Several fixes add tables, columns or SQL functions (`match_people`, `claim_match_notification`, `event_aliases`, `known_events`, new `people` columns). If the deploy goes live before the schema is updated, those parts fail.
+
+**Fix.** `supabase/schema.sql` is written to be re-run any number of times: `add column if not exists`, `create or replace`, and upserts. The rule is: after a change to it, paste the whole file into the Supabase SQL editor. Every version was tested as an upgrade from the previous one, on a local Postgres 16 with pgvector. Code paths degrade where they can: if `known_events()` is missing, the built-in aliases still work.
+
+---
+
+## Still open
+
+- **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.
