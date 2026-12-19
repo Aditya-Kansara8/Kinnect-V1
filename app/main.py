@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from . import linq
 from .bots import is_bot_phone
 from .brain import handle_message
+from .event_match import FEATURED_EVENT
 from .config import load_settings
 from .demo_bots import demo_bots_enabled, seed_demo_bots
 from .llm import LLM
@@ -69,6 +70,8 @@ class BrainIn(BaseModel):
 
 class BrainOut(BaseModel):
     reply: str
+    # Tap-to-send answers for the browser demo (never personal answers).
+    suggestions: list[str] = []
     # Set when a model (Nebius Token Factory, if configured) built this reply.
     model: str | None = None
     latency_ms: int | None = None
@@ -110,7 +113,28 @@ async def brain(body: BrainIn, request: Request, background: BackgroundTasks) ->
     result = await handle_message(request.app.state.store, request.app.state.llm, session, body.text, "web")
     if result.followup:
         background.add_task(_run_followup, request.app, result.followup)
-    return BrainOut(reply=result.reply, model=result.model, latency_ms=result.latency_ms)
+    suggestions = await _suggestions(request.app.state.store, session)
+    return BrainOut(reply=result.reply, model=result.model, latency_ms=result.latency_ms, suggestions=suggestions)
+
+
+async def _suggestions(store, session: str) -> list[str]:
+    """Quick replies for the step the browser tester is on now."""
+    try:
+        person = await store.get_person(session)
+    except Exception:
+        return []
+    step = (person or {}).get("step")
+    if step == "event":
+        return [FEATURED_EVENT, "Not sure"]
+    if step == "event_confirm":
+        return ["Yes", "No"]
+    if step == "wants":
+        return ["Founders", "ML engineers", "Designers"]
+    if step == "waiting":
+        return ["Yes", "MATCHES"]
+    if step == "ready":
+        return ["MATCHES", "RESET"]
+    return []
 
 
 @app.post("/incoming")
@@ -186,6 +210,12 @@ def _visits_label(visits: int | None) -> str:
     return f"{visits:,} visit" + ("" if visits == 1 else "s")
 
 
+def _texters_label(texters: int | None) -> str:
+    if texters is None:
+        return ""
+    return f"{texters:,} " + ("person has" if texters == 1 else "people have") + " texted Kinnect · "
+
+
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request) -> HTMLResponse:
     try:
@@ -193,6 +223,11 @@ async def home(request: Request) -> HTMLResponse:
     except Exception:
         log.exception("visit counter failed")
         visits = None
+    try:
+        texters = await request.app.state.store.count_texters()
+    except Exception:
+        log.exception("texter counter failed")
+        texters = None
     number = request.app.state.settings.linq_number or DEFAULT_NUMBER
     sms_href = f"sms:{number}?&body=START"
     page = (
@@ -200,6 +235,7 @@ async def home(request: Request) -> HTMLResponse:
         .replace("{{NUMBER_RAW}}", html.escape(number, quote=True))
         .replace("{{NUMBER}}", html.escape(_pretty_number(number)))
         .replace("{{VISITS}}", _visits_label(visits))
+        .replace("{{TEXTERS}}", _texters_label(texters))
         .replace("{{QR_SVG}}", QR_SVG)
     )
     return HTMLResponse(page, headers={"Cache-Control": "no-store"})

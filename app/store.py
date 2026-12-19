@@ -9,6 +9,7 @@ from typing import Any, Callable, Protocol
 
 import httpx
 
+from .bots import is_bot_phone
 from .matching import cosine
 
 # Columns a candidate needs for scoring and for the "why" line.
@@ -38,6 +39,7 @@ class Store(Protocol):
     async def list_turns(self, limit: int) -> list[dict[str, Any]]: ...
     async def increment_visits(self) -> int: ...
     async def known_events(self) -> list[dict[str, Any]]: ...
+    async def count_texters(self) -> int: ...
 
 
 class MemoryStore:
@@ -64,7 +66,9 @@ class MemoryStore:
             return []
         out = []
         for p in self.people.values():
-            same_event = p.get("event_key") == event and p.get("source") == me.get("source")
+            same_event = p.get("event_key") == event and (
+                p.get("source") == me.get("source") or is_bot_phone(p.get("phone"))
+            )
             if (
                 p["id"] != person_id
                 and (same_event or p.get("match_everyone"))
@@ -102,6 +106,13 @@ class MemoryStore:
         async with self._lock:
             self.visits += 1
             return self.visits
+
+    async def count_texters(self) -> int:
+        """Same as the SQL function count_texters in supabase/schema.sql."""
+        return len({
+            t["phone"] for t in self.turns
+            if t["source"] == "sms" and t["direction"] == "in" and not is_bot_phone(t["phone"])
+        })
 
     async def known_events(self) -> list[dict[str, Any]]:
         """Same rows as the SQL function known_events in supabase/schema.sql."""
@@ -212,3 +223,8 @@ class SupabaseStore:
         r = await self.client.post(f"{self.rest}/rpc/known_events", json={}, headers=self.headers)
         r.raise_for_status()
         return r.json()
+
+    async def count_texters(self) -> int:
+        r = await self.client.post(f"{self.rest}/rpc/count_texters", json={}, headers=self.headers)
+        r.raise_for_status()
+        return int(r.json())

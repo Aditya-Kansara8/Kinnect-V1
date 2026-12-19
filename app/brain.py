@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 from .bots import is_bot_phone
-from .event_match import label_for, resolve_event
+from .event_match import FEATURED_EVENT, featured_event, is_unsure, label_for, resolve_event
 from .llm import LLM, answered_by, profile_text, stop_tracking, track_model_calls
 from .matching import below_bar, rank, real
 from .people import ACRONYMS, clean_company, clean_name, clean_title, describe, display_role, first_name  # noqa: F401
@@ -41,8 +41,9 @@ log = logging.getLogger("kinnect.brain")
 Deliver = Callable[[str, str, str], Awaitable[None]]
 
 # First message: no links (a link in a first text raises carrier flagging risk).
-GREETING = "Hey! I'm Kinnect. Which event are you going to? Send the Luma link or the name."
-ASK_EVENT_AGAIN = "Which event are you going to? Send the Luma link or the name."
+GREETING = f"Hey! I'm Kinnect. Which event are you going to? Send the Luma link or the name, like {FEATURED_EVENT}."
+ASK_EVENT_AGAIN = f"Which event are you going to? Send the Luma link or the name, like {FEATURED_EVENT}."
+UNSURE_EVENT = "No problem. Kinnect is running at {event} tonight. Is that yours? Reply YES, or send your event's name or Luma link."
 ASK_NAME = "Got it. What's your name?"
 ASK_NAME_FOR = "Got it: {event}. What's your name?"
 DID_YOU_MEAN = 'Did you mean {suggested}? Reply YES, or NO to keep "{typed}".'
@@ -118,6 +119,14 @@ NO_WORDS = {"no", "n", "nope", "nah", "keep", "keepit", "nokeepit", "notquite"}
 
 
 async def _choose_event(store: Store, phone: str, text: str) -> str:
+    if is_unsure(text):
+        # New users often don't know what to type: suggest the event Kinnect is running at.
+        key, label = featured_event()
+        await store.upsert_person(
+            {"phone": phone, "event_key": None, "event_label": None, "event_link": None,
+             "asking": key, "step": "event_confirm"}
+        )
+        return UNSURE_EVENT.format(event=label)
     choice = await resolve_event(store, text)
     if not choice:
         return ASK_EVENT_AGAIN
@@ -204,11 +213,17 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
         suggested = person.get("asking")
         typed = person.get("event_label") or "your event"
         if suggested and is_yes(text):
-            label = await label_for(store, suggested) or typed
+            label = await label_for(store, suggested) or (
+                featured_event()[1] if suggested == featured_event()[0] else typed
+            )
             await store.upsert_person(
                 {"phone": phone, "event_key": suggested, "event_label": label, "asking": None, "step": "name"}
             )
             return CONFIRMED.format(event=label)
+        if (command in NO_WORDS or not suggested) and not person.get("event_key"):
+            # They weren't sure and said no to the suggestion: ask again.
+            await store.upsert_person({"phone": phone, "asking": None, "step": "event"})
+            return ASK_EVENT_AGAIN
         if command in NO_WORDS or not suggested:
             await store.upsert_person({"phone": phone, "asking": None, "step": "name"})
             return KEPT.format(event=typed)

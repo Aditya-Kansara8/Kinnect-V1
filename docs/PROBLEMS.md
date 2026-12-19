@@ -1,6 +1,6 @@
 # Problems we hit building Kinnect, and how we fixed them
 
-A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) and v4 (Nebius, better matching, honest reasons, demo attendees).
+A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees) and v5 (an easier first step).
 
 ---
 
@@ -204,6 +204,36 @@ The loader script is still there for other CSVs.
 **Problem.** Several fixes add tables, columns or SQL functions (`match_people`, `claim_match_notification`, `event_aliases`, `known_events`, new `people` columns). If the deploy goes live before the schema is updated, those parts fail.
 
 **Fix.** `supabase/schema.sql` is written to be re-run any number of times: `add column if not exists`, `create or replace`, and upserts. The rule is: after a change to it, paste the whole file into the Supabase SQL editor. Every version was tested as an upgrade from the previous one, on a local Postgres 16 with pgvector. Code paths degrade where they can: if `known_events()` is missing, the built-in aliases still work.
+
+---
+
+## 18. New users didn't know what to type for the event (v5)
+
+**Problem.** Trying Kinnect as a new user, the first question, "Which event are you going to? Send the Luma link or the name.", was the hard one. Someone without an event in mind typed "idk, a hackathon?" and Kinnect created an event called "idk, a hackathon", with only demo bots in it. Online testers who did type "Merry Shipmas" also saw only Bot1–Bot3, because the 15 demo attendees are saved as texters, and browser testers only match browser testers.
+
+**Fix.**
+- **The greeting names the event:** "…or the name, like Merry Shipmas." (`FEATURED_EVENT`).
+- **Unsure answers:** "idk", "not sure", "?", "no idea", or any answer containing "idk" or "not sure" (`is_unsure` in `app/event_match.py`) get an offer: "Kinnect is running at Merry Shipmas tonight. Is that yours? Reply YES, or send your event's name or Luma link."
+  - YES joins Merry Shipmas.
+  - NO asks the question again.
+  - Anything else is treated as the event.
+- **Short words:** "no" or "none" only count as unsure when they're the whole answer, so "No Code Summit" is still an event.
+- **Quick replies:** the browser demo shows chips for the current step (`suggestions` in the `/api/brain` response), e.g. "Merry Shipmas" / "Not sure" first, and examples for "who do you want to meet". There are none for name, title, company or interests.
+- **Demo attendees online:** `match_people` lets profiles with +1-555 numbers at the event match both texters and browser testers. Real texters and browser testers still never see each other.
+
+## 19. The landing page scrolled sideways on phones (v5)
+
+**Problem.** On a 390px-wide phone, the page was 468px wide.
+
+**Cause.** The decorative glow behind the hero was wider than the screen.
+
+**Fix.** The hero section clips horizontal overflow (`overflow-x: clip`). Checked at phone and desktop sizes in Chromium.
+
+## 20. No count of unique Linq senders (v5)
+
+**Problem.** The challenge asks for unique senders counted through Linq as well as page visits. The page only had the visit counter.
+
+**Fix.** `count_texters()` in `schema.sql` counts distinct phone numbers that sent an inbound text through Linq. Demo numbers and browser testers are excluded, and the anon key is denied. The footer shows "N people have texted Kinnect · M visits".
 
 ---
 

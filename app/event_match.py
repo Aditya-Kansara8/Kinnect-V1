@@ -12,6 +12,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import re
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Any
@@ -30,6 +32,28 @@ EVENT_ALIASES: dict[str, tuple[str, str]] = {
     "name:meryshipmas": MERRY_SHIPMAS,
     "luma:9t2p2jjs": MERRY_SHIPMAS,
 }
+
+# The event Kinnect suggests to people who don't know what to type.
+FEATURED_EVENT = os.getenv("FEATURED_EVENT", "").strip() or "Merry Shipmas"
+
+_UNSURE_WHOLE = {"idk", "dunno", "not sure", "unsure", "no idea", "none", "nothing", "no", "nope", "help",
+                 "i dont know", "dont know", "i don't know", "don't know", "which one", "what event"}
+_UNSURE_PART = re.compile(r"\b(idk|not sure|no idea|i don'?t know|dunno)\b", re.IGNORECASE)
+
+
+def is_unsure(text: str) -> bool:
+    """"idk", "not sure", "?", "idk, a hackathon?": they don't know what to type.
+    Short words ("no", "none") only count as the whole answer, so "No Code Summit" is an event."""
+    t = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9' ]+", " ", text.lower())).strip()
+    return not t or t in _UNSURE_WHOLE or bool(_UNSURE_PART.search(text))
+
+
+def featured_event() -> tuple[str, str]:
+    """(event_key, label) of FEATURED_EVENT, after aliases."""
+    parsed = parse_event(FEATURED_EVENT)
+    key, label = (parsed[0], parsed[1]) if parsed else ("name:merryshipmas", "Merry Shipmas")
+    return EVENT_ALIASES.get(key, (key, label))
+
 
 SAME = 0.9  # at or above: same event, merged without asking
 MAYBE = 0.75  # at or above: ask "Did you mean ...?"

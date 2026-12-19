@@ -1,0 +1,80 @@
+"""v5: newcomers who don't know what event to type, quick replies, demo attendees online, texter count."""
+
+from app.brain import ASK_EVENT_AGAIN, ASK_NAME, CONFIRMED, GREETING
+from tests.test_app import client, onboard, text_in, web  # noqa: F401  (fixture)
+
+
+def brain(client, sid, text):
+    return client.post("/api/brain", json={"text": text, "phone": sid}).json()
+
+
+def test_greeting_suggests_the_event(client):
+    assert GREETING.endswith("Send the Luma link or the name, like Merry Shipmas.")
+
+
+def test_unsure_newcomer_is_offered_the_featured_event(client):
+    sid = "web-unsure-v5a"
+    web(client, sid, "hi")
+    reply = web(client, sid, "idk, a hackathon?")
+    assert reply == ("No problem. Kinnect is running at Merry Shipmas tonight. Is that yours? "
+                     "Reply YES, or send your event's name or Luma link.")
+    assert web(client, sid, "yes") == CONFIRMED.format(event="Merry Shipmas")
+    row = client.app_state.store.people[sid]
+    assert (row["event_key"], row["event_label"], row["step"]) == ("name:merryshipmas", "Merry Shipmas", "name")
+
+
+def test_unsure_then_no_asks_again(client):
+    sid = "web-unsure-v5b"
+    web(client, sid, "hi")
+    web(client, sid, "not sure")
+    assert web(client, sid, "No") == ASK_EVENT_AGAIN
+    assert client.app_state.store.people[sid]["step"] == "event"
+
+
+def test_unsure_then_real_event_name(client):
+    sid = "web-unsure-v5c"
+    web(client, sid, "hi")
+    web(client, sid, "?")
+    assert web(client, sid, "Demo Night") == ASK_NAME
+    assert client.app_state.store.people[sid]["event_key"] == "name:demonight"
+
+
+def test_event_names_starting_with_no_are_events(client):
+    web(client, "web-nocode-v5", "hi")
+    assert web(client, "web-nocode-v5", "No Code Summit") == ASK_NAME
+
+
+def test_quick_replies_follow_the_step(client):
+    sid = "web-chips-v5"
+    assert brain(client, sid, "hi")["suggestions"] == ["Merry Shipmas", "Not sure"]
+    assert brain(client, sid, "Merry Shipmas")["suggestions"] == []  # name: personal, no chips
+    for t in ("Sam", "founder building climate software", "Acme"):
+        brain(client, sid, t)
+    assert brain(client, sid, "climate")["suggestions"] == ["Founders", "ML engineers", "Designers"]
+
+
+def test_online_testers_see_demo_attendees_at_the_event(client):
+    store = client.app_state.store
+    store.people["+1-555-0113"] = {
+        "id": "bot-13", "phone": "+1-555-0113", "name": "Bot 13", "title": "Climate VC partner", "company": "Briefcase AI",
+        "source": "sms", "step": "ready", "event_key": "name:merryshipmas", "event_label": "Merry Shipmas",
+        "role": "investor", "tags": ["climate", "fintech", "ai"], "wants_roles": ["founder"], "match_everyone": False,
+    }
+    last = onboard(client, "web-online-v5", "Merry Shipmas", "founder building climate software")
+    assert last[-1].startswith("You're in! 1 person at Merry Shipmas matches you.")
+    assert "Bot 13, Climate VC partner at Briefcase AI (demo)" in web(client, "web-online-v5", "yes")
+    # Real texters still never see browser testers: this one only finds Bot 13.
+    for t in ("hi", "Merry Shipmas", "Kim", "ml engineer at a startup", "Acme", "climate", "founders"):
+        text_in(client, "+14155550150", t)
+    assert client.sent[-1] == (
+        "+14155550150",
+        "You're in! No strong fit at Merry Shipmas yet, but 1 other person is here. Want to see who? Reply YES.",
+    )
+
+
+def test_page_counts_unique_texters(client):
+    text_in(client, "+14155550101", "hi")
+    text_in(client, "+14155550101", "Merry Shipmas")
+    text_in(client, "+14155550102", "hi")
+    web(client, "web-notatexter", "hi")
+    assert "2 people have texted Kinnect · " in client.get("/").text

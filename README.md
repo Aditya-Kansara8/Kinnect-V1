@@ -76,6 +76,19 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
+## What's new in v5
+
+The tricky step for a new user was the first question, "Which event are you going to?". Someone who didn't know what to type ended up alone at an event called "idk, a hackathon". Online testers who typed the right event still only saw the three demo bots.
+
+- **The greeting names the event:** "…Send the Luma link or the name, like Merry Shipmas." (`FEATURED_EVENT`, default "Merry Shipmas").
+- **"Not sure" gets help:** "idk", "not sure", "?" or "idk, a hackathon?" get "No problem. Kinnect is running at Merry Shipmas tonight. Is that yours? Reply YES, or send your event's name or Luma link." YES joins it. NO asks again. Real names that start with "No" ("No Code Summit") still count as events.
+- **Quick replies in the browser demo:** tap "Merry Shipmas" or "Not sure", "Yes" or "No", example people to meet ("Founders", "ML engineers", "Designers"), or "MATCHES". `POST /api/brain` returns them as `suggestions`. There are none for personal questions.
+- **Online testers see the event's demo attendees** (+1-555 profiles), not only Bot1–Bot3. Real texters and browser testers still never see each other.
+- **Unique texters:** the footer shows "N people have texted Kinnect", counted from distinct Linq senders (`count_texters()`), next to the visit counter.
+- **Mobile fix:** the hero glow no longer makes the page scroll sideways.
+
+Re-run `supabase/schema.sql` for v5: it changes `match_people` and adds `count_texters()`.
+
 ## What's new in v4
 
 - **Nebius Token Factory** builds every profile and match reason with `Qwen/Qwen3-30B-A3B-Instruct-2507`. The browser demo shows "Answered by <model> in <ms> ms", and texted replies log the same line.
@@ -110,6 +123,9 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 15 | Junk and early-version profiles in match lists | Previewed and deleted in SQL | v4 |
 | 16 | Loading 15 demo attendees needed a laptop script | Paste-in `supabase/demo_attendees.sql` | v4 |
 | 17 | Features failed until the database was updated | `schema.sql` re-runnable; re-run after every change | all |
+| 18 | New users didn't know what to type for the event; online testers saw only 3 bots | Greeting names the event; "not sure" gets a YES/NO offer; quick replies; demo attendees visible online | v5 |
+| 19 | The landing page scrolled sideways on phones | Hero glow clipped | v5 |
+| 20 | No count of unique Linq senders | `count_texters()` shown in the footer | v5 |
 
 Still open: phone numbers appear in hosting logs through HTTP client request URLs.
 
@@ -139,6 +155,7 @@ Set these on Render. Never commit them.
 | `LLM_BASE_URL` | Its `/v1` base URL. Leave empty for OpenAI. |
 | `LLM_MODEL` | Chat model for profiles and match lines. Must support JSON mode. Default `gpt-4o-mini`. |
 | `EMBED_MODEL` | Embedding model. Default `text-embedding-3-small`. |
+| `FEATURED_EVENT` | Event suggested to new users who aren't sure what to type. Default `Merry Shipmas`. |
 | `NEBIUS_API_KEY` | Nebius Token Factory key. When set, profile extraction and match reasons run on Nebius. |
 | `NEBIUS_MODEL_ID` | Nebius chat model. Default `Qwen/Qwen3-30B-A3B-Instruct-2507`. |
 | `EMBED_DIM` | Embedding size. Default `1536`. Must equal `vector(1536)` in `schema.sql`; embeddings of another size aren't stored. |

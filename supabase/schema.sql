@@ -70,7 +70,8 @@ $$;
 -- match_people ----------------------------------------------------------------
 -- Closest finished profiles ("ready" or "waiting") at the same event, by cosine
 -- similarity. Browser-test profiles only match browser tests, and texters only
--- texters. Demo bots (match_everyone) match everyone, at every event. The server then re-ranks with role fit and tag overlap.
+-- texters. Demo profiles (+1-555 numbers) at the event match both, so online
+-- testers see them too. Demo bots (match_everyone) match everyone, at every event. The server then re-ranks with role fit and tag overlap.
 -- Dropped first because the returned columns change between versions.
 drop function if exists public.match_people(uuid, text, int);
 create function public.match_people(person_id uuid, event text, match_limit int default 50)
@@ -108,7 +109,8 @@ as $$
     coalesce(1 - (p.embedding <=> me.embedding), 0)::double precision as similarity
   from public.people me
   join public.people p
-    on ((p.event_key = match_people.event and p.source = me.source) or p.match_everyone)
+    on ((p.event_key = match_people.event and (p.source = me.source or p.phone like '+1-555-%'))
+        or p.match_everyone)
    and p.step in ('ready', 'waiting')
    and p.id <> me.id
   where me.id = match_people.person_id
@@ -177,6 +179,19 @@ grant execute on function public.claim_match_notification(uuid, uuid, int) to se
 update public.people
 set event_key = 'name:' || regexp_replace(substr(event_key, 6), '[^a-z0-9]', '', 'g')
 where event_key like 'name:%' and substr(event_key, 6) ~ '[^a-z0-9]';
+
+-- Unique texters --------------------------------------------------------------
+-- How many different phone numbers have texted Kinnect through Linq (demo
+-- numbers and browser testers excluded). Shown on the landing page.
+create or replace function public.count_texters()
+returns bigint
+language sql stable
+as $$
+  select count(distinct phone) from public.turns
+  where source = 'sms' and direction = 'in' and phone not like '+1-555-%';
+$$;
+revoke execute on function public.count_texters() from public, anon, authenticated;
+grant execute on function public.count_texters() to service_role;
 
 -- Event aliases -------------------------------------------------------------
 -- Different spellings and links of one event. The app also compares typed names
