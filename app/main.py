@@ -19,6 +19,7 @@ from . import linq
 from .bots import is_bot_phone
 from .brain import handle_message
 from .config import load_settings
+from .demo_bots import demo_bots_enabled, seed_demo_bots
 from .llm import LLM
 from .redact import redact_turn
 from .store import MemoryStore, Store, SupabaseStore
@@ -48,6 +49,11 @@ async def lifespan(app: FastAPI):
     app.state.store = store
     app.state.llm = LLM(settings)
     app.state.seen_events = OrderedDict()
+    if demo_bots_enabled():
+        try:
+            await seed_demo_bots(store, app.state.llm)
+        except Exception:
+            log.exception("seeding demo bots failed (run schema.sql?)")
     yield
     await client.aclose()
 

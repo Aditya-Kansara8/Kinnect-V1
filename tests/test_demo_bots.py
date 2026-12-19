@@ -1,0 +1,120 @@
+"""Bot1-Bot3: match every profile at every event, shown as demo, never counted or texted."""
+
+import asyncio
+
+from fastapi.testclient import TestClient
+
+from app.bots import is_bot_phone
+from app.demo_bots import DEMO_BOTS, seed_demo_bots
+from tests.test_app import FakeLLM, PROFILES, VECTORS, client, text_in, web  # noqa: F401 (fixture)
+
+PROFILES.update({"Pastry chef": ("pastry chef", ["baking", "travel", "jazz"], ["sommelier"])})
+VECTORS.update({"pastry chef": [0, 0.2, 0.9]})
+
+BOT_PROFILES = {  # the bots' own fake extraction, kept out of the shared PROFILES table
+    "ML Engineer": ("ml engineer", ["rag", "agents", "evals"], ["founder", "designer", "engineer"]),
+    "Founder": ("founder", ["voice ai", "startups", "community"], ["engineer", "investor", "designer"]),
+    "Product Designer": ("designer", ["design systems", "dx", "ux research"], ["founder", "engineer"]),
+}
+
+
+class BotLLM(FakeLLM):
+    async def extract_profile(self, answers):
+        role, tags, wants = BOT_PROFILES[answers["title"]]
+        return {"role": role, "tags": tags, "wants_roles": wants}
+
+
+def seed(client):
+    return asyncio.run(seed_demo_bots(client.app_state.store, BotLLM()))
+
+
+def last(client, phone):
+    return [t for p, t in client.sent if p == phone][-1]
+
+
+def finish(client, phone, title, event="lu.ma/brunch", name="Sam", company="Acme"):
+    for t in ("hi", event, name, title, company, "things", "people"):
+        text_in(client, phone, t)
+
+
+def test_seeding_is_idempotent_and_named_bot1_to_bot3(client):
+    assert seed(client) == 3
+    assert seed(client) == 0
+    bots = [client.app_state.store.people[b["phone"]] for b in DEMO_BOTS]
+    assert [b["name"] for b in bots] == ["Bot1", "Bot2", "Bot3"]
+    assert all(b["match_everyone"] and b["step"] == "ready" and is_bot_phone(b["phone"]) for b in bots)
+    assert bots[0]["profile_text"].startswith("Role: ml engineer. Title: ML Engineer at Ledgerly.")
+
+
+def test_startup_seeds_bots_by_default(monkeypatch):
+    for var in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "LLM_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("DEMO_BOTS", "1")
+    from app.main import app
+
+    with TestClient(app):
+        names = sorted(p["name"] for p in app.state.store.people.values() if p.get("match_everyone"))
+    assert names == ["Bot1", "Bot2", "Bot3"]
+
+
+def test_first_timer_is_offered_demo_matches(client):
+    seed(client)
+    finish(client, "+14155550101", "Pastry chef", event="Croissant Club")  # nobody remotely similar
+    assert last(client, "+14155550101") == (
+        "You're one of the first at Croissant Club! I'll text you as soon as someone who fits joins. "
+        "Meanwhile, text MATCHES to see what a match looks like."
+    )
+    assert client.app_state.store.people["+14155550101"]["step"] == "waiting"
+
+    text_in(client, "+14155550101", "MATCHES")
+    lines = last(client, "+14155550101").splitlines()
+    assert lines[0] == "No one at Croissant Club yet, so here are 3 demo matches to show how it works:"
+    assert [line[:3] for line in lines[1:]] == ["1. ", "2. ", "3. "]
+    assert sorted(line.split(":")[0][3:] for line in lines[1:]) == [
+        "Bot1, ML Engineer at Ledgerly (demo)",
+        "Bot2, Founder at Tabletalk (demo)",
+        "Bot3, Product Designer at Northlight Studio (demo)",
+    ]
+    # Still waiting for a real match: the demo list doesn't change that.
+    assert client.app_state.store.people["+14155550101"]["step"] == "waiting"
+
+
+def test_bots_match_every_profile_and_every_event(client):
+    seed(client)
+    for i, (title, event) in enumerate([("Pastry chef", "A"), ("founder building climate software", "B"),
+                                        ("product designer", "C")]):
+        phone = f"+1415555020{i}"
+        finish(client, phone, title, event=event)
+        text_in(client, phone, "MATCHES")
+        shown = last(client, phone)
+        assert shown.count("(demo)") == 3, shown
+
+
+def test_real_people_come_first_and_bots_fill_the_rest(client):
+    seed(client)
+    finish(client, "+14155550301", "climate vc partner", name="Priya Shah", company="Fund X")
+    finish(client, "+14155550302", "founder building climate software", name="Grace", company="Tabletalk")
+    # Count is real people only; bots make the list up to 3.
+    assert last(client, "+14155550302") == "You're in! 1 person at lu.ma/brunch matches you. Want your top 3?"
+    text_in(client, "+14155550302", "yes")
+    lines = last(client, "+14155550302").splitlines()
+    assert lines[0] == "Your top 3 at lu.ma/brunch:"
+    assert lines[1].startswith("1. Priya, Climate vc partner at Fund X:")
+    assert "(demo)" in lines[2] and "(demo)" in lines[3]
+
+
+def test_bots_are_never_texted_or_notified(client):
+    seed(client)
+    finish(client, "+14155550401", "founder building climate software")
+    finish(client, "+14155550402", "climate vc partner")
+    assert all(not is_bot_phone(to) for to, _ in client.sent)
+    bot_ids = {client.app_state.store.people[b["phone"]]["id"] for b in DEMO_BOTS}
+    assert not any(n["person_id"] in bot_ids for n in client.app_state.store.notifications)
+
+
+def test_browser_testers_see_bots_too(client):
+    seed(client)
+    for t in ("hi", "Demo Day", "Ann", "Pastry chef", "Bakery", "x", "y"):
+        reply = web(client, "web-bots0001", t)
+    assert reply.endswith("Meanwhile, text MATCHES to see what a match looks like.")
+    assert web(client, "web-bots0001", "MATCHES").count("(demo)") == 3

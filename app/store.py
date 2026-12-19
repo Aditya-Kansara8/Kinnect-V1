@@ -14,13 +14,13 @@ from .matching import cosine
 # Columns a candidate needs for scoring and for the "why" line.
 MATCH_FIELDS = (
     "id", "phone", "step", "name", "title", "company",
-    "role", "tags", "wants_roles", "what_they_do", "interests_raw",
+    "role", "tags", "wants_roles", "what_they_do", "interests_raw", "match_everyone",
 )
 # Steps of a finished profile. "waiting" = finished, nobody fit yet.
 FINISHED_STEPS = ("ready", "waiting")
 NOTIFY_MAX_PER_HOUR = 3
 PERSON_COLUMNS = (
-    "id,phone,step,source,event_key,event_label,event_link,name,title,company,asking,"
+    "id,phone,step,source,event_key,event_label,event_link,name,title,company,asking,match_everyone,"
     "what_they_do,interests_raw,wants_raw,role,tags,wants_roles"
 )
 
@@ -63,10 +63,10 @@ class MemoryStore:
             return []
         out = []
         for p in self.people.values():
+            same_event = p.get("event_key") == event and p.get("source") == me.get("source")
             if (
                 p["id"] != person_id
-                and p.get("event_key") == event
-                and p.get("source") == me.get("source")
+                and (same_event or p.get("match_everyone"))
                 and p.get("step") in FINISHED_STEPS
             ):
                 row = {k: p.get(k) for k in MATCH_FIELDS}

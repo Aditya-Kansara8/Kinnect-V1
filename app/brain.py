@@ -30,7 +30,7 @@ from typing import Any, Awaitable, Callable
 from .bots import is_bot_phone
 from .events import parse_event
 from .llm import LLM, profile_text
-from .matching import rank
+from .matching import rank, real
 from .people import ACRONYMS, clean_company, clean_name, clean_title, describe, display_role, first_name  # noqa: F401
 from .store import FINISHED_STEPS, NOTIFY_MAX_PER_HOUR, Store
 
@@ -54,6 +54,8 @@ ASK_WANTS = "Last one: who do you want to meet tonight?"
 NUDGE = "Text MATCHES for your top 3, or RESET to start over."
 FIRST_AT_EVENT = "You're one of the first at {event}! I'll text you as soon as someone who fits joins."
 STILL_WAITING = "No one who fits at {event} yet. I'll text you as soon as someone does."
+DEMO_OFFER = " Meanwhile, text MATCHES to see what a match looks like."
+DEMO_HEADER = "No one at {event} yet, so here are {n} demo matches to show how it works:"
 NOT_DONE = "Almost there. {question}"
 HEADS_UP = "New match at {event}: {who}, {reason}. Reply MATCHES to see your list."
 
@@ -84,11 +86,15 @@ class Result:
     log_reply: str | None = None
 
 
-def you_are_in(count: int, event: str) -> str:
+def you_are_in(count: int, event: str, demo: bool = False) -> str:
+    """`count` is real people only. `demo`: demo bots are around to show examples."""
     if count == 0:
-        return FIRST_AT_EVENT.format(event=event)
+        return FIRST_AT_EVENT.format(event=event) + (DEMO_OFFER if demo else "")
     if count == 1:
-        return f"You're in! 1 person at {event} matches you. Want your match?"
+        ask = "Want your top 3?" if demo else "Want your match?"
+        return f"You're in! 1 person at {event} matches you. {ask}"
+    if demo:
+        return f"You're in! {count} people at {event} match you. Want your top 3?"
     top = "your top 3" if count >= 3 else f"your top {count}"
     return f"You're in! {count} people at {event} match you. Want {top}?"
 
@@ -207,10 +213,11 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
         fields = await _build_profile(llm, person)
         await store.upsert_person({"phone": phone, "wants_raw": text, **fields, "step": "ready"})
         me = {**person, **fields}
-        matches = await _ranked(store, me)
+        ranked = await _ranked(store, me)
+        matches = real(ranked)  # demo bots don't count and are never notified
         if not matches:
             await store.upsert_person({"phone": phone, "step": "waiting"})
-        reply = you_are_in(len(matches), me.get("event_label") or "your event")
+        reply = you_are_in(len(matches), me.get("event_label") or "your event", demo=len(ranked) > len(matches))
 
         async def followup(deliver: Deliver) -> None:
             await notify_matches(store, llm, me, matches, deliver)
@@ -314,10 +321,14 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
     top = (await _ranked(store, me))[:3]
     if not top:
         return STILL_WAITING.format(event=event)
-    if me.get("step") == "waiting":
+    has_real = bool(real(top))
+    if me.get("step") == "waiting" and has_real:
         await store.upsert_person({"phone": me["phone"], "step": "ready"})
     lines = await llm.why_lines(me, top)
-    out = [f"Your top {len(top)} at {event}:" if len(top) > 1 else f"Your match at {event}:"]
+    if not has_real:
+        out = [DEMO_HEADER.format(event=event, n=len(top))]
+    else:
+        out = [f"Your top {len(top)} at {event}:" if len(top) > 1 else f"Your match at {event}:"]
     for i, (m, why) in enumerate(zip(top, lines), start=1):
         out.append(f"{i}. {describe(m)}: {why}")
     return "\n".join(out)

@@ -42,6 +42,15 @@ A person "matches you" at a score of 0.2 or more (`MATCH_MIN_SCORE`). On YES, th
 - **Hourly cap:** each person gets at most 3 heads-ups per rolling hour (`NOTIFY_MAX_PER_HOUR`). Heads-ups over the cap are skipped, not queued, and those matches still show up under MATCHES.
 - **Atomic checks:** `claim_match_notification()` checks the pair and the cap and records the claim in one locked step, before the text is sent. If a text fails to send, that pair isn't retried.
 
+**Demo bots Bot1, Bot2, Bot3.** These three profiles (`app/demo_bots.py`, `people.match_everyone = true`) match every profile at every event, from both texters and browser testers. They let a first-timer picture the payoff. When you're first at an event, the reply adds "Meanwhile, text MATCHES to see what a match looks like.", and MATCHES then shows the 3 demo matches. Bots:
+
+- come after every real person, so they only fill empty slots in a top 3,
+- are never counted in "X people match you",
+- are always tagged "(demo)",
+- are never texted or sent heads-ups.
+
+They're created on startup if missing. Set `DEMO_BOTS=0` to turn them off.
+
 **Test data stays separate.** Browser-tester profiles only match and notify other browser-tester profiles, and texters only match texters. A browser tester's heads-ups are recorded in the turns log instead of being texted.
 
 **Without an LLM key.** If `LLM_API_KEY` is missing or the provider fails, the flow keeps working. Answers are used as written, and there's no vector similarity.

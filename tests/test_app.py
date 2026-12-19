@@ -46,6 +46,8 @@ def client(monkeypatch):
     for var in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "LINQ_API_TOKEN", "LLM_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("LINQ_NUMBER", "+15555550123")
+    # Tests start without the demo bots; tests/test_demo_bots.py seeds them itself.
+    monkeypatch.setenv("DEMO_BOTS", "0")
     monkeypatch.setenv("LINQ_WEBHOOK_SECRET", SECRET)
     sent = []
 

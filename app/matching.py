@@ -76,8 +76,24 @@ def score(me: dict[str, Any], other: dict[str, Any]) -> float:
 
 
 def rank(me: dict[str, Any], candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Score every candidate and return those that match, best first."""
-    scored = [{**c, "score": score(me, c)} for c in candidates]
+    """Score every candidate and return those that match, best first.
+
+    Demo bots (match_everyone) always clear the bar, and come after every real
+    person so they only fill empty slots.
+    """
+    scored = []
+    for c in candidates:
+        s = score(me, c)
+        if c.get("match_everyone"):
+            s = max(s, MATCH_MIN_SCORE)
+        scored.append({**c, "score": s})
     scored = [c for c in scored if c["score"] >= MATCH_MIN_SCORE]
-    scored.sort(key=lambda c: (c["score"], c.get("similarity") or 0), reverse=True)
+    scored.sort(
+        key=lambda c: (not c.get("match_everyone"), c["score"], c.get("similarity") or 0), reverse=True
+    )
     return scored
+
+
+def real(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Matches that are real people, not demo bots."""
+    return [m for m in matches if not m.get("match_everyone")]

@@ -13,6 +13,7 @@ alter table public.people add column if not exists id            uuid not null d
 alter table public.people add column if not exists name          text;   -- as they typed it; bots are "Bot 1"...
 alter table public.people add column if not exists title         text;   -- current title, e.g. ML Engineer
 alter table public.people add column if not exists company       text;
+alter table public.people add column if not exists match_everyone boolean not null default false;  -- demo bots Bot1-Bot3
 alter table public.people add column if not exists asking        text;   -- name | title | company while updating an older profile
 alter table public.people add column if not exists source        text not null default 'sms';     -- sms | web
 alter table public.people add column if not exists step          text;   -- event | name | title | company | interests | wants | ready | waiting (null = greet again)
@@ -69,7 +70,7 @@ $$;
 -- match_people ----------------------------------------------------------------
 -- Closest finished profiles ("ready" or "waiting") at the same event, by cosine
 -- similarity. Browser-test profiles only match browser tests, and texters only
--- texters. The server then re-ranks with role fit and tag overlap.
+-- texters. Demo bots (match_everyone) match everyone, at every event. The server then re-ranks with role fit and tag overlap.
 -- Dropped first because the returned columns change between versions.
 drop function if exists public.match_people(uuid, text, int);
 create function public.match_people(person_id uuid, event text, match_limit int default 50)
@@ -85,6 +86,7 @@ returns table (
   wants_roles   text[],
   what_they_do  text,
   interests_raw text,
+  match_everyone boolean,
   similarity    double precision
 )
 language sql
@@ -102,15 +104,15 @@ as $$
     p.wants_roles,
     p.what_they_do,
     p.interests_raw,
+    p.match_everyone,
     coalesce(1 - (p.embedding <=> me.embedding), 0)::double precision as similarity
   from public.people me
   join public.people p
-    on p.event_key = match_people.event
-   and p.source = me.source
+    on ((p.event_key = match_people.event and p.source = me.source) or p.match_everyone)
    and p.step in ('ready', 'waiting')
    and p.id <> me.id
   where me.id = match_people.person_id
-  order by p.embedding <=> me.embedding asc nulls last
+  order by p.match_everyone desc, p.embedding <=> me.embedding asc nulls last
   limit greatest(1, least(coalesce(match_limit, 50), 500));
 $$;
 
