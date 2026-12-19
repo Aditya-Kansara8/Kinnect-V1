@@ -1,10 +1,10 @@
 # Problems we hit building Kinnect, and how we fixed them
 
-A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes".
+A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) and v4 (Nebius, better matching, honest reasons, demo attendees).
 
 ---
 
-## 1. Linq: the API reference was hard to reach, and we sent a field the API doesn't take
+## 1. Linq: the API reference was hard to reach, and we sent a field the API doesn't take (v1)
 
 **Problem.** The Linq docs site wasn't reachable from our build environment, so the first version of `send_text` was written from memory and sent a `from` field with the message.
 
@@ -20,7 +20,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 2. Linq: two webhook payload formats
+## 2. Linq: two webhook payload formats (v1)
 
 **Problem.** Inbound texts arrive as `message.received` webhooks, but examples show two layouts.
 
@@ -33,7 +33,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 3. Names leaking into the public message log
+## 3. Names leaking into the public message log (v1)
 
 **Problem.** `GET /api/turns` masks phone numbers, but Kinnect's own reply "Nice to meet you, Priya!" put the person's name in the log.
 
@@ -41,7 +41,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 4. Grammar slips in replies
+## 4. Grammar slips in replies (v2)
 
 **Problem.** Some replies read badly: "A ml engineer…", "1 person at X match you", and the landing page said "Three texts…" for a three-step flow.
 
@@ -52,7 +52,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 5. People who signed up before names existed
+## 5. People who signed up before names existed (v2)
 
 **Problem.** Version 2 added name, title and company. People who had finished the questionnaire earlier had none of these, so match lists showed them only by role.
 
@@ -60,7 +60,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 6. First-timers couldn't picture the payoff
+## 6. First-timers couldn't picture the payoff (v3)
 
 **Problem.** Tester feedback: being first at an event was handled gracefully, but "show an example match so first-timers can picture the payoff."
 
@@ -73,7 +73,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 7. The demo matches didn't show up on the live site
+## 7. The demo matches didn't show up on the live site (v3)
 
 **Problem.** After deploying the demo bots, a real test still got the old "You're one of the first…" reply with no demo offer.
 
@@ -85,7 +85,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 8. One event, many spellings
+## 8. One event, many spellings (v3)
 
 **Problem.** People typed "Merry Shipmas", "MerryShipmas", "Merry Shipma", "merryshipmas" or pasted the Luma link (`luma.com/9t2p2jjs?tk=…`). Each became its own event, so they never matched each other.
 
@@ -101,7 +101,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 9. "You're one of the first" when other people were there
+## 9. "You're one of the first" when other people were there (v4)
 
 **Problem.** A tester at Merry Shipmas was told they were "one of the first", although two other people had already signed up.
 
@@ -111,7 +111,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 10. Profiles built without a model
+## 10. Profiles built without a model (v4)
 
 **Problem.** One profile's "wants to meet" came out as `["someone with similar interest", "in ai ml industry", "software"]`: the raw answer split at commas.
 
@@ -121,7 +121,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 11. Nebius Token Factory: `402 Payment Required`
+## 11. Nebius Token Factory: `402 Payment Required` (v4)
 
 **Problem.** After routing profile extraction and match reasons to Nebius (`Qwen/Qwen3-30B-A3B-Instruct-2507` at `https://api.tokenfactory.nebius.com/v1`), every call returned `402 Payment Required`.
 
@@ -133,7 +133,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 12. OpenAI embeddings: `401 Unauthorized`
+## 12. OpenAI embeddings: `401 Unauthorized` (v4)
 
 **Problem.** Embedding calls failed with `401 Unauthorized`.
 
@@ -145,7 +145,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 13. "ML engineer" didn't fit "AI engineer"
+## 13. "ML engineer" didn't fit "AI engineer" (v4)
 
 **Problem.** With profiles built by Nebius, an ML engineer who wanted "ml engineer, software engineer, ai researcher" still didn't match an AI engineer, or an analytics lead who wanted an "ai engineer".
 
@@ -159,7 +159,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 14. Match reasons that made things up
+## 14. Match reasons that made things up (v4)
 
 **Problem.** For a weak match, the model wrote "You both use RAG in their projects", but only one of the two had RAG in their profile.
 
@@ -169,7 +169,7 @@ sent with `Authorization: Bearer <LINQ_API_TOKEN>`. `tests/test_http_calls.py` p
 
 ---
 
-## 15. Old and junk test profiles
+## 15. Old and junk test profiles (v4)
 
 **Problem.** The live table held leftovers from early versions: rows with no name, empty profiles, and joke entries. They showed up in match lists, e.g. "3. Marketer".
 
@@ -185,7 +185,7 @@ Their match-notification rows are deleted with them (foreign keys cascade).
 
 ---
 
-## 16. Loading the 15 demo attendees needed a laptop script
+## 16. Loading the 15 demo attendees needed a laptop script (v4)
 
 **Problem.** `scripts/load_bots.py` builds the 15 attendee profiles from `attendees.csv`, but it has to run somewhere with the Supabase service key and a model key.
 
@@ -199,7 +199,7 @@ The loader script is still there for other CSVs.
 
 ---
 
-## 17. Changes that need the database updated
+## 17. Changes that need the database updated (all versions)
 
 **Problem.** Several fixes add tables, columns or SQL functions (`match_people`, `claim_match_notification`, `event_aliases`, `known_events`, new `people` columns). If the deploy goes live before the schema is updated, those parts fail.
 
