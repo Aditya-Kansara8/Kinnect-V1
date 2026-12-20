@@ -15,7 +15,7 @@ from .matching import cosine
 # Columns a candidate needs for scoring and for the "why" line.
 MATCH_FIELDS = (
     "id", "phone", "step", "name", "title", "company",
-    "role", "tags", "wants_roles", "what_they_do", "interests_raw", "match_everyone",
+    "role", "tags", "wants_roles", "what_they_do", "interests_raw", "match_everyone", "source",
 )
 # Steps of a finished profile. "waiting" = finished, nobody fit yet.
 FINISHED_STEPS = ("ready", "waiting")
@@ -66,9 +66,7 @@ class MemoryStore:
             return []
         out = []
         for p in self.people.values():
-            same_event = p.get("event_key") == event and (
-                p.get("source") == me.get("source") or is_bot_phone(p.get("phone"))
-            )
+            same_event = p.get("event_key") == event  # texters and browser testers share one pool
             if (
                 p["id"] != person_id
                 and (same_event or p.get("match_everyone"))

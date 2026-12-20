@@ -58,7 +58,7 @@ A person "matches you" at a score of 0.2 or more (`MATCH_MIN_SCORE`). On YES, th
 
 **15 demo attendees for Merry Shipmas.** `supabase/demo_attendees.sql` adds "Bot 1"–"Bot 15" (+1-555-0100 to 0114) at Merry Shipmas, built from the challenge's `attendees.csv` without names, emails or LinkedIn. Paste it into the Supabase SQL editor; it's safe to re-run. Unlike Bot1–Bot3 they only match at Merry Shipmas and score like anyone else, they're shown with "(demo)", and they're never texted. They have no embeddings. `scripts/load_bots.py` does the same from any CSV, with LLM-built profiles.
 
-**Test data stays separate.** Browser-tester profiles only match and notify other browser-tester profiles, and texters only match texters. A browser tester's heads-ups are recorded in the turns log instead of being texted.
+**One pool for texters and browser testers.** Everyone at an event matches everyone else there, whether they texted or used the browser tester, so both get the same results. Heads-ups go by the recipient: texters get a text, even when the newcomer is a browser tester; a browser tester's heads-up is only recorded in the turns log, since there's no phone to text.
 
 **Without an LLM key.** If neither `NEBIUS_API_KEY` nor `LLM_API_KEY` is set or the provider fails, the flow keeps working. Answers are used as written, and there's no vector similarity.
 
@@ -83,6 +83,7 @@ From tester feedback on v5: "Move the live browser tester closer to the hero so 
 - **The browser tester sits right under the hero,** headed "Can't text a US number? Try it right here." A START button is ready to tap, so nobody has to type to begin.
 - **Step counter:** "Question 2 of 6" with a progress bar while the questionnaire runs (or while "not sure" is being answered). `POST /api/brain` returns it as `progress: {"step": n, "total": 6}`, or null outside the questions.
 - **Footer** says "Built for Merry Shipmas".
+- **One shared pool:** browser testers and texters now match each other, so the browser gives the same results as texting, real people first. Demo profiles are no longer counted as "people", and lists of only demo profiles don't get the "How to meet" note.
 
 ## What's new in v5
 
@@ -91,7 +92,7 @@ The tricky step for a new user was the first question, "Which event are you goin
 - **The greeting names the event:** "…Send the Luma link or the name, like Merry Shipmas." (`FEATURED_EVENT`, default "Merry Shipmas").
 - **"Not sure" gets help:** "idk", "not sure", "?" or "idk, a hackathon?" get "No problem. Kinnect is running at Merry Shipmas tonight. Is that yours? Reply YES, or send your event's name or Luma link." YES joins it. NO asks again. Real names that start with "No" ("No Code Summit") still count as events.
 - **Quick replies in the browser demo:** tap "Merry Shipmas" or "Not sure", "Yes" or "No", example people to meet ("Founders", "ML engineers", "Designers"), or "MATCHES". `POST /api/brain` returns them as `suggestions`. There are none for personal questions.
-- **Online testers see the event's demo attendees** (+1-555 profiles), not only Bot1–Bot3. Real texters and browser testers still never see each other.
+- **Online testers see the event's demo attendees** (+1-555 profiles), not only Bot1–Bot3. (Since v6, texters and browser testers share one pool.)
 - **Unique texters:** the footer shows "N people have texted Kinnect", counted from distinct Linq senders (`count_texters()`), next to the visit counter.
 - **Mobile fix:** the hero glow no longer makes the page scroll sideways.
 - **How you meet your matches** (tester feedback: "maybe a little more transparency on how we will meet the connections"). Every match list now ends with "How to meet: they're at <event> too. Look for them by name, say hi and use the line above. Kinnect never shares numbers, so this happens in person." Demo lists say instead that the profiles are demos and real people will show up as they join. The landing page explains the same thing in step 3 and the privacy note.
@@ -139,6 +140,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 21 | Testers didn't know how they'd actually meet their matches | Match lists end with "How to meet…"; demo lists say they're demos; page explains it | v5 |
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
+| 25 | Browser testers never saw real texters (and vice versa), so results differed | One shared pool; heads-ups routed by each recipient's own source | v6 |
 | 24 | Demo profiles were counted as "people" and got a "How to meet" note | Counted as demo profiles; meeting note only when a real person is listed. Browser and texting replies tested to be identical | v6 |
 
 Still open: phone numbers appear in hosting logs through HTTP client request URLs.

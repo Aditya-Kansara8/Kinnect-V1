@@ -170,12 +170,16 @@ def test_matching_counts_and_top_three(client):
     assert web(client, "web-fnd001", "what?") == NUDGE
 
 
-def test_sms_and_web_profiles_never_match(client):
-    onboard(client, "web-inv002", "Demo Night", "climate vc partner")
+def test_sms_and_web_profiles_share_one_pool(client):
+    """Texters and browser testers at the same event match each other, both ways."""
+    onboard(client, "web-inv002", "Demo Night", "climate vc partner", name="Priya")
     for t in ("hi", "Demo Night", "Sam", "founder building climate software", "Acme", "x", "y"):
         assert text_in(client, "+14155550100", t).status_code == 200
-    assert client.sent[-1][1].startswith("You're one of the first at Demo Night")
-    assert client.app_state.store.notifications == []  # the web investor was never pinged
+    assert client.sent[-1][1] == "You're in! 1 person at Demo Night matches you. Want your match?"
+    text_in(client, "+14155550100", "yes")
+    assert "1. Priya, Climate vc partner at Acme: why-investor" in client.sent[-1][1]
+    # And the browser tester sees the texter.
+    assert "Sam, Founder building climate software at Acme" in web(client, "web-inv002", "MATCHES")
 
 
 def test_incoming_replies_via_linq_and_ignores_outbound(client):

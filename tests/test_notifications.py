@@ -110,20 +110,22 @@ def test_matches_before_finishing_reasks_current_question(client):
     assert client.app_state.store.people["+10000000601"]["step"] == "name"
 
 
-def test_web_testers_only_notify_web_testers(client):
+def test_texters_and_web_testers_notify_each_other(client):
     web = lambda sid, t: client.post("/api/brain", json={"text": t, "phone": sid}).json()["reply"]
-    finish(client, "+10000000701", "angel investor")
-    for t in ("hi", "lu.ma/demo", "Ann", "angel investor", "Fund", "x", "y"):
-        web("web-investor1", t)
+    finish(client, "+10000000701", "angel investor")  # a texter
     client.sent.clear()
     for t in ("hi", "lu.ma/demo", "Bo", "founder building climate software", "Co", "x", "y"):
         reply = web("web-founder01", t)
     assert reply == "You're in! 1 person at lu.ma/demo matches you. Want your match?"
-    assert client.sent == []  # nothing texted to anyone
-    store = client.app_state.store
-    web_ids = {store.people["web-investor1"]["id"]}
-    assert {n["person_id"] for n in store.notifications if n["matched_person_id"] == store.people["web-founder01"]["id"]} == web_ids
-    logged = [t for t in store.turns if t["phone"] == "web-investor1" and t["text"].startswith("New match")]
+    # The texter gets a real heads-up text about the browser tester.
+    assert [to for to, _ in client.sent] == ["+10000000701"]
+    assert client.sent[0][1].startswith("New match at lu.ma/demo: Bo, Founder building climate software at Co")
+
+    # A texter who joins later: the browser tester's heads-up is only logged (no phone to text).
+    client.sent.clear()
+    finish(client, "+10000000702", "climate vc partner")
+    assert all(to != "web-founder01" for to, _ in client.sent)
+    logged = [t for t in client.app_state.store.turns if t["phone"] == "web-founder01" and t["text"].startswith("New match")]
     assert len(logged) == 1
 
 

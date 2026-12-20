@@ -65,13 +65,10 @@ def test_online_testers_see_demo_attendees_at_the_event(client):
     top = web(client, "web-online-v5", "yes")
     assert "Bot 13, Climate VC partner at Briefcase AI (demo)" in top
     assert top.splitlines()[-1].startswith("These are demo profiles")  # no "How to meet" for demos
-    # Real texters still never see browser testers: this one only finds Bot 13.
+    # Shared pool: a texter at the same event finds the browser tester (a founder) too.
     for t in ("hi", "Merry Shipmas", "Kim", "ml engineer at a startup", "Acme", "climate", "founders"):
         text_in(client, "+14155550150", t)
-    assert client.sent[-1] == (
-        "+14155550150",
-        "You're in! No strong fit at Merry Shipmas yet, but 1 other person is here. Want to see who? Reply YES.",
-    )
+    assert client.sent[-1] == ("+14155550150", "You're in! 1 person at Merry Shipmas matches you. Want your match?")
 
 
 def test_page_counts_unique_texters(client):

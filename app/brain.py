@@ -158,6 +158,11 @@ async def _choose_event(store: Store, phone: str, text: str) -> str:
     return ASK_NAME
 
 
+def source_of(phone: str | None) -> str:
+    """Browser-test sessions are "web-..."; everything else came in by text."""
+    return "web" if (phone or "").startswith("web-") else "sms"
+
+
 def is_yes(text: str) -> bool:
     t = re.sub(r"[^a-z0-9 ]+", "", text.lower()).strip()
     return t in YES_WORDS or t.startswith("yes")
@@ -447,10 +452,11 @@ async def notify_matches(
     Scores are symmetric (role fit averages both directions; tag overlap and
     cosine similarity are symmetric), so the newcomer's matches are exactly the
     existing people who match the newcomer. match_people already limits them to
-    finished profiles at the same event from the same source (sms or web).
+    finished profiles at the same event, texters and browser testers alike.
+    Each heads-up goes by the recipient's own kind: a text for texters, only a
+    log line for browser testers (they have no phone).
     """
     event = newcomer.get("event_label") or "your event"
-    source = newcomer.get("source") or "sms"
     gate = asyncio.Semaphore(NOTIFY_CONCURRENCY)
 
     async def one(other: dict[str, Any]) -> bool:
@@ -465,6 +471,7 @@ async def notify_matches(
             text = HEADS_UP.format(event=event, who=describe(newcomer), reason=_reason_fragment(reason))
             if other.get("step") == "waiting":
                 await store.upsert_person({"phone": other["phone"], "step": "ready"})
+            source = other.get("source") or source_of(other["phone"])
             await store.log_turn(other["phone"], "out", text, source)
             try:
                 await deliver(other["phone"], source, text)

@@ -219,7 +219,7 @@ The loader script is still there for other CSVs.
   - Anything else is treated as the event.
 - **Short words:** "no" or "none" only count as unsure when they're the whole answer, so "No Code Summit" is still an event.
 - **Quick replies:** the browser demo shows chips for the current step (`suggestions` in the `/api/brain` response), e.g. "Merry Shipmas" / "Not sure" first, and examples for "who do you want to meet". There are none for name, title, company or interests.
-- **Demo attendees online:** `match_people` lets profiles with +1-555 numbers at the event match both texters and browser testers. Real texters and browser testers still never see each other.
+- **Demo attendees online:** `match_people` lets profiles with +1-555 numbers at the event match both texters and browser testers. Real texters and browser testers still didn't see each other at this point (changed in 25).
 
 ## 19. The landing page scrolled sideways on phones (v5)
 
@@ -278,6 +278,21 @@ The loader script is still there for other CSVs.
 - **The meeting note:** "How to meet" is only added when the list includes at least one real person. Otherwise the demo note is used.
 
 **Also checked.** `tests/test_parity.py` sends eight scripted conversations through both `/incoming` (texting) and `/api/brain` (browser) and requires identical replies. The flows cover the full flow, "not sure" with YES and NO, typos, the Luma link, "Did you mean", RESET halfway and early MATCHES. A live run against the deployed site matched too, with the Nebius model and timing in every model-built reply (about 1 second).
+
+---
+
+## 25. The browser gave different results from texting (v6)
+
+**Problem.** Most judges try Kinnect in the browser, but browser testers only matched other browser testers (plus demo profiles). Real texters like Priya and Smty never showed up, so the same answers got different results depending on where you typed them.
+
+**Cause.** An early rule kept test data separate: "browser testers only match and notify browser testers".
+
+**Fix.**
+- **One pool:** `match_people` (and `MemoryStore.match_people`) now match everyone at the event regardless of source.
+- **Heads-up routing:** heads-ups used to be delivered by the newcomer's source, which was only correct while the pools were separate. Each heads-up now goes by the recipient's own source, which `match_people` returns. Texters get a real text, even about a browser tester. Browser testers get a log line, since they have no phone.
+- **Tests:** they check that both sides see each other and that the heads-ups are routed this way. The schema was checked on Postgres 16 (upgrade plus re-run).
+
+**Trade-off, accepted.** Anyone using the browser at an event can now see texters' first name, title and company. Texters can be sent a heads-up about a browser tester who may not be in the room. The existing limits still apply: once per pair, at most 3 per person per hour, and never to +1-555 numbers.
 
 ---
 

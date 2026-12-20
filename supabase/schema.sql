@@ -69,9 +69,9 @@ $$;
 
 -- match_people ----------------------------------------------------------------
 -- Closest finished profiles ("ready" or "waiting") at the same event, by cosine
--- similarity. Browser-test profiles only match browser tests, and texters only
--- texters. Demo profiles (+1-555 numbers) at the event match both, so online
--- testers see them too. Demo bots (match_everyone) match everyone, at every event. The server then re-ranks with role fit and tag overlap.
+-- similarity. Texters and browser testers share one pool: everyone at the event
+-- matches everyone else there. Demo bots (match_everyone) match everyone, at every
+-- event. The server then re-ranks with role fit and tag overlap.
 -- Dropped first because the returned columns change between versions.
 drop function if exists public.match_people(uuid, text, int);
 create function public.match_people(person_id uuid, event text, match_limit int default 50)
@@ -88,6 +88,7 @@ returns table (
   what_they_do  text,
   interests_raw text,
   match_everyone boolean,
+  source        text,
   similarity    double precision
 )
 language sql
@@ -106,11 +107,11 @@ as $$
     p.what_they_do,
     p.interests_raw,
     p.match_everyone,
+    p.source,
     coalesce(1 - (p.embedding <=> me.embedding), 0)::double precision as similarity
   from public.people me
   join public.people p
-    on ((p.event_key = match_people.event and (p.source = me.source or p.phone like '+1-555-%'))
-        or p.match_everyone)
+    on (p.event_key = match_people.event or p.match_everyone)
    and p.step in ('ready', 'waiting')
    and p.id <> me.id
   where me.id = match_people.person_id
