@@ -1,12 +1,12 @@
 # Kinnect
 
-Text Kinnect, answer four quick questions, and get everyone at your event you should meet, best fit first. Built for the Merry Shipmas Linq challenge.
+Text Kinnect, answer four quick questions, and get everyone at your in-person event you should meet, best fit first, with what you already have in common so the first hello isn't awkward. Built for the Merry Shipmas Linq challenge.
 
 ## Conversation
 
 | Step (`people.step`) | Kinnect says | Their reply is saved to |
 |---|---|---|
-| *(first text, anything)* | "Hey! I'm Kinnect. Which event are you going to? Send the Luma link or the name." | — |
+| *(first text, anything)* | "Hey! I'm Kinnect. I find the people at your in-person event you'll click with, and what you already share, so saying hi is easy. Which event are you going to? Send the Luma link or the name, like Merry Shipmas." | — |
 | `event` | "Got it. What's your name?" (or "Did you mean <event>?", see Events) | `event_key`, `event_label`, `event_link` |
 | `name` | "Nice to meet you, <first name>! What's your current title?" | `name` |
 | `title` | "And which company are you at?" | `title` |
@@ -79,6 +79,7 @@ Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 ## What's new in v7
 
 - **Every match, not just 3:** MATCHES lists every real person who fits, best fit first ("Your matches at Merry Shipmas, best fit first:"), up to 25 and then "+N more". Demo profiles come after them under **"Bots for demo:"** (up to 3), so they never take a real person's place. "Want your top 3?" is now "Want the list?".
+- **Made for the room:** the site and texts now say plainly that Kinnect is only for in-person events. A new "Only for in-person events" section explains why it helps (same room, same night; skip the awkward small talk because you already know what you share; fewer, better conversations). The first text says it too, and "How to meet" tells people to open with what they share.
 
 ## What's new in v6
 

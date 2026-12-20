@@ -41,7 +41,10 @@ log = logging.getLogger("kinnect.brain")
 Deliver = Callable[[str, str, str], Awaitable[None]]
 
 # First message: no links (a link in a first text raises carrier flagging risk).
-GREETING = f"Hey! I'm Kinnect. Which event are you going to? Send the Luma link or the name, like {FEATURED_EVENT}."
+GREETING = (
+    "Hey! I'm Kinnect. I find the people at your in-person event you'll click with, and what you already share, "
+    f"so saying hi is easy. Which event are you going to? Send the Luma link or the name, like {FEATURED_EVENT}."
+)
 ASK_EVENT_AGAIN = f"Which event are you going to? Send the Luma link or the name, like {FEATURED_EVENT}."
 UNSURE_EVENT = "No problem. Kinnect is running at {event} tonight. Is that yours? Reply YES, or send your event's name or Luma link."
 ASK_NAME = "Got it. What's your name?"
@@ -66,8 +69,8 @@ WEAK_HEADER = "No strong fit at {event} yet, but here's who's there:"
 DEMO_HEADER = "No one at {event} yet, so here are {n} demo matches to show how it works:"
 # How you actually meet them: shown under every match list.
 HOW_TO_MEET = (
-    "How to meet: they're at {event} too. Look for them by name, say hi and use the line above. "
-    "Kinnect never shares numbers, so this happens in person."
+    "How to meet: they're at {event} too. Find them in the room by name and open with what you share, "
+    "no awkward small talk. Kinnect never shares numbers, so this happens in person."
 )
 DEMO_NOTE = "These are demo profiles to show how it works. Real people at {event} will show up here as they join."
 BOTS_HEADER = "Bots for demo:"

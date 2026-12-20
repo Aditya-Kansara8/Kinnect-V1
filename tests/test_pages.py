@@ -15,7 +15,8 @@ PAYLOAD = "sms:+14152945508?&body=START"
 def test_landing_page_sections(client):
     page = client.get("/").text
     for text in [
-        "Meet the right people at your next event, <span class=\"hl\">over text.</span>",
+        "Meet the right people in the room at your next event, <span class=\"hl\">over text.</span>",
+        "Matchmaking for in-person events", "Only for in-person events.", "Skip the awkward small talk",
         "Text START",
         "Works in the app you already use",
         "iMessage", "Android Messages", "Any SMS app",
