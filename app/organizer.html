@@ -26,10 +26,11 @@
   .bar { max-width: 1040px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
   .brand-mark { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: .9rem; }
-  .tag { color: var(--faint); font-size: .8rem; }
+  .tag { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(139, 123, 255, .45); background: var(--accent-soft); color: var(--ink); font-size: .9rem; font-weight: 600; white-space: nowrap; }
+  .tag svg { color: var(--accent); }
 
   main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 80px; }
-  .eyebrow { font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); margin: 0 0 6px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: .95rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
   h1 { font-size: clamp(1.7rem, 4.5vw, 2.4rem); letter-spacing: -.02em; margin: 0 0 6px; }
   .lede { color: var(--muted); margin: 0 0 20px; max-width: 44rem; }
 
@@ -66,14 +67,14 @@
 <header>
   <div class="bar">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">K</span>Kinnect</a>
-    <span class="tag">Organizer view</span>
+    <span class="tag"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Organizer view</span>
   </div>
 </header>
 
 <main>
-  <p class="eyebrow">For organizers</p>
+  <p class="eyebrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Organizer view</p>
   <h1 id="title">{{EVENT}}</h1>
-  <p class="lede">How your attendees are connecting, live. Counts only: no names or numbers.</p>
+  <p class="lede">This page is for event organizers: live stats on how your attendees are connecting through Kinnect. Counts only, no names or numbers.</p>
 
   <form id="pick">
     <label for="event" class="sr-only">Event name or Luma link</label>
