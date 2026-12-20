@@ -47,12 +47,12 @@ def test_event_names_starting_with_no_are_events(client):
 def test_quick_replies_follow_the_step(client):
     sid = "web-chips-v5"
     assert brain(client, sid, "hi")["suggestions"] == ["Merry Shipmas", "Not sure"]
-    assert brain(client, sid, "Merry Shipmas")["suggestions"] == []  # name: personal, no chips
+    assert brain(client, sid, "Merry Shipmas")["suggestions"] == ["Back"]  # name: only a way back
     for t in ("Sam", "founder building climate software"):
         brain(client, sid, t)
-    assert brain(client, sid, "Acme")["suggestions"] == ["Skip"]
+    assert brain(client, sid, "Acme")["suggestions"] == ["Skip", "Back"]
     brain(client, sid, "skip")
-    assert brain(client, sid, "climate")["suggestions"] == ["Founders", "ML engineers", "Designers"]
+    assert brain(client, sid, "climate")["suggestions"] == ["Founders", "ML engineers", "Designers", "Back"]
 
 
 def test_online_testers_see_demo_attendees_at_the_event(client):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Protocol
@@ -58,6 +59,7 @@ class Store(Protocol):
     async def request_linkedin(self, requester_id: str, target_id: str, max_per_hour: int) -> str: ...
     async def linkedin_requests(self, person_id: str) -> list[dict[str, Any]]: ...
     async def answer_linkedin(self, request_id: int, status: str) -> None: ...
+    async def event_people(self, event_key: str) -> list[dict[str, Any]]: ...
 
 
 class MemoryStore:
@@ -99,6 +101,14 @@ class MemoryStore:
                 out.append(row)
         out.sort(key=lambda r: r["similarity"], reverse=True)
         return out[:limit]
+
+    async def event_people(self, event_key: str) -> list[dict[str, Any]]:
+        """Finished profiles at one event (no demo bots), with embeddings, for the organizer view."""
+        return [
+            {**{k: p.get(k) for k in MATCH_FIELDS}, "embedding": p.get("embedding")}
+            for p in self.people.values()
+            if p.get("event_key") == event_key and p.get("step") in FINISHED_STEPS and not p.get("match_everyone")
+        ]
 
     async def claim_notification(self, person_id: str, matched_person_id: str, max_per_hour: int) -> bool:
         """Same rules as claim_match_notification in supabase/schema.sql."""
@@ -263,6 +273,22 @@ class SupabaseStore:
         )
         r.raise_for_status()
         return r.json()
+
+    async def event_people(self, event_key: str) -> list[dict[str, Any]]:
+        params = {
+            "event_key": f"eq.{event_key}", "step": "in.(ready,waiting)", "match_everyone": "is.false",
+            "select": ",".join(MATCH_FIELDS) + ",embedding", "limit": "1000",
+        }
+        r = await self.client.get(f"{self.rest}/people", params=params, headers=self.headers)
+        r.raise_for_status()
+        rows = r.json()
+        for row in rows:
+            if isinstance(row.get("embedding"), str):  # pgvector comes back as "[0.1,0.2,...]"
+                try:
+                    row["embedding"] = json.loads(row["embedding"])
+                except ValueError:
+                    row["embedding"] = None
+        return rows
 
     async def claim_notification(self, person_id: str, matched_person_id: str, max_per_hour: int) -> bool:
         r = await self.client.post(

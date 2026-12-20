@@ -18,7 +18,8 @@ from pydantic import BaseModel, Field
 from . import followups, linq
 from .bots import is_bot_phone
 from .brain import handle_message
-from .event_match import FEATURED_EVENT, featured_event, label_for
+from . import organizer
+from .event_match import FEATURED_EVENT, featured_event, label_for, resolve_event
 from .config import load_settings
 from .demo_bots import demo_bots_enabled, seed_demo_bots
 from .llm import LLM
@@ -32,6 +33,7 @@ log = logging.getLogger("kinnect")
 PAGE = (Path(__file__).parent / "page.html").read_text(encoding="utf-8")
 QR_PAGE = (Path(__file__).parent / "qr.html").read_text(encoding="utf-8")
 DASH_PAGE = (Path(__file__).parent / "dashboard.html").read_text(encoding="utf-8")
+ORG_PAGE = (Path(__file__).parent / "organizer.html").read_text(encoding="utf-8")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 VOICE_FALLBACK = "I can't listen to voice memos. Tip: tap the mic on your keyboard and just talk, and your phone types it for you."
 # Static QR for sms:+14152945508?&body=START (regenerate with scripts/make_qr.py).
@@ -185,6 +187,13 @@ def _progress(person: dict | None) -> dict[str, int] | None:
 
 def _suggestions(step: str | None, person: dict | None = None) -> list[str]:
     """Quick replies for the step the browser tester is on now."""
+    asking = str((person or {}).get("asking") or "")
+    if step in ("ready", "waiting") and asking == "edit":
+        return ["Event", "Title", "Interests", "Who to meet", "Done"]
+    if step in ("ready", "waiting") and asking == "edit:linkedin":
+        return ["Skip"]
+    if step in ("ready", "waiting") and asking.startswith("edit"):
+        return []
     if step == "event_confirm" and person and person.get("event_key"):
         return ["1", "2"]  # "Did you mean …?" lists the two events as 1 and 2
     if step == "event":
@@ -192,13 +201,15 @@ def _suggestions(step: str | None, person: dict | None = None) -> list[str]:
     if step == "event_confirm":
         return ["Yes", "No"]
     if step == "linkedin":
-        return ["Skip"]
+        return ["Skip", "Back"]
     if step == "wants":
-        return ["Founders", "ML engineers", "Designers"]
+        return ["Founders", "ML engineers", "Designers", "Back"]
+    if step in ("name", "title", "company", "interests"):
+        return ["Back"]
     if step == "waiting":
-        return ["Yes", "MATCHES"]
+        return ["Yes", "MATCHES", "EDIT"]
     if step == "ready":
-        return ["MATCHES", "DASHBOARD", "RESET"]
+        return ["MATCHES", "DASHBOARD", "EDIT", "RESET"]
     return []
 
 
@@ -395,6 +406,27 @@ def _send_later(request: Request, background: BackgroundTasks, outcome: followup
 
 
 _PRIVATE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
+
+
+@app.get("/organizer", response_class=HTMLResponse)
+async def organizer_page() -> HTMLResponse:
+    return HTMLResponse(ORG_PAGE.replace("{{EVENT}}", html.escape(featured_event()[1])))
+
+
+@app.get("/api/organizer")
+async def organizer_stats(request: Request, event: str = "") -> JSONResponse:
+    """Counts for one event: attendees, matches, top interests and roles. No names."""
+    _limit(request)
+    store = request.app.state.store
+    choice = await resolve_event(store, event[:200] or featured_event()[1])
+    if not choice:
+        raise HTTPException(status_code=422, detail="Type an event name or a Luma link.")
+    rows = await store.event_people(choice.key)
+    label = choice.label
+    if not rows and choice.suggest_key:  # "Merry Shipmas NYC" with nobody in it: show the event they likely mean
+        rows = await store.event_people(choice.suggest_key)
+        label = choice.suggest_label or label
+    return JSONResponse(organizer.stats(rows, label), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/me/{token}", response_class=HTMLResponse)

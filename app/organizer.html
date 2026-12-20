@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Organizer view · Kinnect</title>
+<style>
+  :root {
+    --bg: #0a0b10; --card: #141722; --card-2: #1a1e2b; --line: #262b3b;
+    --ink: #eef0f6; --muted: #9aa1b5; --faint: #6b7287; --accent: #8b7bff; --accent-ink: #0a0b10;
+    --accent-soft: rgba(139, 123, 255, .14); --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+  [hidden] { display: none !important; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  header { border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1040px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
+  .brand-mark { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: .9rem; }
+  .tag { color: var(--faint); font-size: .8rem; }
+
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 80px; }
+  .eyebrow { font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); margin: 0 0 6px; }
+  h1 { font-size: clamp(1.7rem, 4.5vw, 2.4rem); letter-spacing: -.02em; margin: 0 0 6px; }
+  .lede { color: var(--muted); margin: 0 0 20px; max-width: 44rem; }
+
+  form { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 26px; }
+  input { flex: 1 1 260px; min-width: 0; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; font: inherit; }
+  input:focus { border-color: var(--accent); outline: none; }
+  .btn { border: 0; border-radius: 999px; padding: 11px 20px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 650; cursor: pointer; }
+
+  .tiles { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 18px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .tile .label { color: var(--muted); font-size: .88rem; margin: 0; }
+  .tile .value { font-size: clamp(1.8rem, 6vw, 2.4rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+  .tile .sub { color: var(--faint); font-size: .82rem; margin: 0; }
+
+  .panels { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .panel h2 { font-size: 1.05rem; margin: 0 0 2px; }
+  .panel .hint { color: var(--faint); font-size: .82rem; margin: 0 0 14px; }
+  /* Ranked bars: one series, one hue, labelled directly; the list itself is the table view. */
+  .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .row { display: grid; grid-template-columns: minmax(90px, 38%) 1fr auto; align-items: center; gap: 12px; padding: 2px 0; }
+  .row:hover .fill { filter: brightness(1.15); }
+  .row .name { color: var(--ink); font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .track { height: 12px; border-radius: 4px; }
+  .fill { height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 4px; }
+  .row .count { color: var(--muted); font-size: .88rem; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+  .empty { color: var(--faint); font-size: .9rem; margin: 0; }
+
+  .foot { color: var(--faint); font-size: .82rem; margin: 22px 0 0; }
+  .error { color: #ffb4a8; margin: 0 0 16px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">K</span>Kinnect</a>
+    <span class="tag">Organizer view</span>
+  </div>
+</header>
+
+<main>
+  <p class="eyebrow">For organizers</p>
+  <h1 id="title">{{EVENT}}</h1>
+  <p class="lede">How your attendees are connecting, live. Counts only: no names or numbers.</p>
+
+  <form id="pick">
+    <label for="event" class="sr-only">Event name or Luma link</label>
+    <input id="event" value="{{EVENT}}" autocomplete="off" placeholder="Event name or Luma link" maxlength="200">
+    <button class="btn" type="submit">Show</button>
+  </form>
+  <p class="error" id="error" role="alert" hidden></p>
+
+  <section class="tiles" aria-label="Totals">
+    <div class="tile"><p class="label">Attendees signed up</p><p class="value" id="attendees">–</p><p class="sub" id="sources">&nbsp;</p></div>
+    <div class="tile"><p class="label">Matches made</p><p class="value" id="matches">–</p><p class="sub">pairs of attendees who fit each other</p></div>
+    <div class="tile"><p class="label">Attendees with a match</p><p class="value" id="share">–</p><p class="sub" id="matched">&nbsp;</p></div>
+    <div class="tile"><p class="label">Matches per attendee</p><p class="value" id="per">–</p><p class="sub">on average</p></div>
+  </section>
+
+  <section class="panels">
+    <div class="panel">
+      <h2>Top interests</h2>
+      <p class="hint">Attendees who listed each one</p>
+      <ul class="rows" id="interests"></ul>
+    </div>
+    <div class="panel">
+      <h2>Who's in the room</h2>
+      <p class="hint">Attendees by role</p>
+      <ul class="rows" id="roles"></ul>
+    </div>
+  </section>
+
+  <p class="foot" id="foot">Updates every 30 seconds.</p>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  if (params.get("event")) $("event").value = params.get("event");
+
+  function bars(el, items, noun) {
+    el.replaceChildren();
+    if (!items.length) {
+      const p = document.createElement("p");
+      p.className = "empty";
+      p.textContent = "Shows up once two or more attendees share one.";
+      el.appendChild(p);
+      return;
+    }
+    const max = Math.max(...items.map((i) => i.count));
+    for (const item of items) {
+      const li = document.createElement("li");
+      li.className = "row";
+      li.title = item.name + ": " + item.count + " " + noun + (item.count === 1 ? "" : "s");
+      const name = document.createElement("span");
+      name.className = "name"; name.textContent = item.name;
+      const track = document.createElement("span");
+      track.className = "track"; track.setAttribute("aria-hidden", "true");
+      const fill = document.createElement("span");
+      fill.className = "fill"; fill.style.display = "block"; fill.style.width = (100 * item.count / max) + "%";
+      track.appendChild(fill);
+      const count = document.createElement("span");
+      count.className = "count"; count.textContent = item.count;
+      li.append(name, track, count);
+      el.appendChild(li);
+    }
+  }
+
+  async function load() {
+    const event = $("event").value.trim();
+    try {
+      const r = await fetch("/api/organizer?event=" + encodeURIComponent(event));
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || "Couldn't load that event.");
+      $("error").hidden = true;
+      $("title").textContent = d.event;
+      document.title = d.event + " · Organizer view · Kinnect";
+      $("attendees").textContent = d.attendees;
+      $("sources").textContent = d.texted + " texted · " + d.browser + " in the browser";
+      $("matches").textContent = d.matches;
+      $("share").textContent = d.attendees ? d.matched_share + "%" : "–";
+      $("matched").textContent = d.matched_people + " of " + d.attendees + " attendees";
+      $("per").textContent = d.attendees ? d.per_person : "–";
+      bars($("interests"), d.interests, "attendee");
+      bars($("roles"), d.roles, "attendee");
+      $("foot").textContent = "Updates every 30 seconds." +
+        (d.demo_profiles ? " " + d.demo_profiles + " demo profile" + (d.demo_profiles === 1 ? " isn't" : "s aren't") + " counted." : "");
+    } catch (e) {
+      $("error").textContent = e.message || "Couldn't load that event.";
+      $("error").hidden = false;
+    }
+  }
+
+  $("pick").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const url = new URL(location.href);
+    url.searchParams.set("event", $("event").value.trim());
+    history.replaceState(null, "", url);
+    load();
+  });
+  load();
+  setInterval(() => { if (!document.hidden) load(); }, 30000);
+</script>
+</body>
+</html>

@@ -76,7 +76,7 @@ ASK_LINKEDIN = (
 ASK_LINKEDIN_AGAIN = "That doesn't look like a LinkedIn profile link (linkedin.com/in/...). Send it again, or SKIP."
 ASK_INTERESTS = "Nice. What are you into? A few interests is perfect."
 ASK_WANTS = "Last one: who do you want to meet tonight?"
-NUDGE = "Text MATCHES for your list, or RESET to start over."
+NUDGE = "Text MATCHES for your list, EDIT to change an answer, or RESET to start over."
 FIRST_AT_EVENT = "You're one of the first at {event}! I'll text you as soon as someone who fits joins."
 STILL_WAITING = "No one who fits at {event} yet. I'll text you as soon as someone does."
 DEMO_OFFER = " Want to see 3 demo matches meanwhile? Reply YES."
@@ -105,6 +105,33 @@ MEMO_SAVED = "Saved: you met {first}.\n{summary}\nLinkedIn note, ready to paste:
 MEMO_ASK = "\nText LINKEDIN {ref} to ask for their LinkedIn."
 MEMO_DEMO = "\n(Demo profile: this shows how notes work.)"
 NOT_DONE = "Almost there. {question}"
+EDIT_MENU = "Your profile:\n{fields}\nReply with a number to change it, or DONE to keep it."
+EDIT_FIELDS = (
+    ("event", "Event"), ("name", "Name"), ("title", "Title"), ("company", "Company"),
+    ("linkedin", "LinkedIn"), ("interests", "Interests"), ("wants", "Who you want to meet"),
+)
+EDIT_WORDS = {
+    "event": "event", "name": "name", "title": "title", "role": "title", "job": "title",
+    "company": "company", "linkedin": "linkedin", "interests": "interests", "interest": "interests",
+    "wants": "wants", "meet": "wants", "who": "wants",
+}
+EDIT_ASK = {
+    "event": "Which event are you at? Send the Luma link or the name.",
+    "name": "What's your name?",
+    "title": ASK_TITLE_PLAIN,
+    "company": ASK_COMPANY,
+    "linkedin": "What's your LinkedIn link? Reply SKIP to remove it.",
+    "interests": "What are you into? A few interests is perfect.",
+    "wants": "Who do you want to meet?",
+}
+EDIT_SAVED = "Updated your {field}. Text MATCHES for your refreshed list, or EDIT to change something else."
+EDIT_KEPT = "No changes. Text MATCHES for your list."
+EDIT_WHICH = "Reply with a number from 1 to 7, or DONE to keep your profile."
+EDIT_FINISH_FIRST = "You can change answers once you're done. To fix your last answer, text BACK. {question}"
+BACK_FIRST = "This is the first question. {question}"
+BACK_TO = "OK, back one. {question}"
+BACK_DONE = "You're all set. To change an answer, text EDIT."
+BACK_WORDS = {"back", "goback", "undo", "previous"}
 HEADS_UP = "New match at {event}: {who}, {reason}. Reply MATCHES to see your list."
 
 MAX_ANSWER = 500
@@ -262,6 +289,19 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
 
     step = person["step"]
     finished = step in FINISHED_STEPS
+    first_word = (text.lower().split() or [""])[0]
+
+    # Change an answer: BACK while answering, EDIT once done.
+    if command in BACK_WORDS:
+        return BACK_DONE if finished else await _go_back(store, person)
+    editing = str(person.get("asking") or "").startswith("edit")
+    if finished and not is_bot_phone(phone) and (first_word == "edit" or editing):
+        handled = await _edit(store, llm, person, text, command, first_word == "edit")
+        if handled is not None:
+            return handled
+        person = {**person, "asking": None}
+    elif first_word == "edit" and not finished:
+        return EDIT_FINISH_FIRST.format(question=QUESTIONS.get(step, ASK_EVENT_AGAIN))
 
     # Signed up before names existed: collect name, title, company, then rebuild.
     if finished and not is_bot_phone(phone) and (person.get("asking") or _missing_identity(person)):
@@ -408,6 +448,131 @@ def _asked_title(name: str) -> Result:
         log_inbound="[name]",
         log_reply=ASK_TITLE.format(first="[name]"),
     )
+
+
+SIGNUP_ORDER = ("event", "name", "title", "company", "linkedin", "interests", "wants")
+
+
+async def _go_back(store: Store, person: dict[str, Any]) -> str:
+    """BACK during sign-up: ask the previous question again."""
+    step = "event" if person["step"] == "event_confirm" else person["step"]
+    if step not in SIGNUP_ORDER or step == "event":
+        await store.upsert_person({"phone": person["phone"], "asking": None, "step": "event"})
+        return BACK_FIRST.format(question=ASK_EVENT_AGAIN)
+    prev = SIGNUP_ORDER[SIGNUP_ORDER.index(step) - 1]
+    await store.upsert_person({"phone": person["phone"], "asking": None, "step": prev})
+    return BACK_TO.format(question=QUESTIONS[prev])
+
+
+def _profile_lines(person: dict[str, Any]) -> str:
+    values = {
+        "event": person.get("event_label"), "name": person.get("name"), "title": person.get("title"),
+        "company": person.get("company"), "linkedin": person.get("linkedin") or "(none)",
+        "interests": person.get("interests_raw"), "wants": person.get("wants_raw"),
+    }
+    return "\n".join(f"{i}. {label}: {values[key] or '-'}" for i, (key, label) in enumerate(EDIT_FIELDS, start=1))
+
+
+def _edit_field(word: str) -> str | None:
+    word = word.strip().strip(".:#").lower()
+    if word.isdigit() and 1 <= int(word) <= len(EDIT_FIELDS):
+        return EDIT_FIELDS[int(word) - 1][0]
+    return EDIT_WORDS.get(re.sub(r"[^a-z]", "", word.split()[0]) if word.split() else "")
+
+
+async def _edit(
+    store: Store, llm: LLM, person: dict[str, Any], text: str, command: str, fresh: bool
+) -> str | Result | None:
+    """EDIT: show the profile with numbers, then change one answer. None means
+    "not an edit after all" (MATCHES, DASHBOARD…), so the message is handled as usual."""
+    phone, asking = person["phone"], str(person.get("asking") or "")
+    if fresh:
+        rest = text.split(None, 1)[1] if len(text.split(None, 1)) > 1 else ""
+        field = _edit_field(rest) if rest else None
+        if field:
+            await store.upsert_person({"phone": phone, "asking": f"edit:{field}"})
+            return EDIT_ASK[field]
+        await store.upsert_person({"phone": phone, "asking": "edit"})
+        return Result(EDIT_MENU.format(fields=_profile_lines(person)), log_reply="[profile]")
+    if command in ("done", "cancel", "stop", "nothing", "keep", "no"):
+        await store.upsert_person({"phone": phone, "asking": None})
+        return EDIT_KEPT
+    if command in ("matches", "dashboard", "reset", "help") or command.startswith(("met", "linkedin")) and asking == "edit":
+        await store.upsert_person({"phone": phone, "asking": None})
+        return None
+
+    if asking == "edit":
+        field = _edit_field(text)
+        if not field:
+            return EDIT_WHICH
+        await store.upsert_person({"phone": phone, "asking": f"edit:{field}"})
+        return EDIT_ASK[field]
+
+    if asking.startswith("editpick|"):
+        # "Did you mean …?" while changing the event: 1 = suggestion, 2 = what they typed.
+        _, suggest_key, typed_key, typed_label = asking.split("|", 3)
+        suggest_label = await label_for(store, suggest_key) or typed_label
+        picked = _plain(text)
+        if picked in ("1", _plain(suggest_label)) or is_yes(text):
+            key, label = suggest_key, suggest_label
+        elif picked in ("2", _plain(typed_label)) or command in NO_WORDS:
+            key, label = typed_key, typed_label
+        else:
+            return "Reply 1 or 2."
+        await store.upsert_person(
+            {"phone": phone, "event_key": key, "event_label": label, "asking": None, "step": "ready"}
+        )
+        return EDIT_SAVED.format(field="event")
+
+    field = asking.split(":", 1)[1] if ":" in asking else ""
+    updates: dict[str, Any] = {}
+    log_inbound: str | None = None
+    if field == "event":
+        choice = await resolve_event(store, text)
+        if not choice:
+            return EDIT_ASK["event"]
+        if choice.suggest_key:
+            await store.upsert_person(
+                {"phone": phone, "asking": f"editpick|{choice.suggest_key}|{choice.key}|{choice.label}"}
+            )
+            return DID_YOU_MEAN.format(suggested=choice.suggest_label, typed=choice.typed_label)
+        updates = {"event_key": choice.key, "event_label": choice.label, "event_link": choice.link, "step": "ready"}
+    elif field == "name":
+        name = clean_name(text)
+        if not name:
+            return Result(ASK_NAME_AGAIN, log_inbound="[name]")
+        updates, log_inbound = {"name": name}, "[name]"
+    elif field == "title":
+        title = clean_title(text)
+        if not title:
+            return ASK_TITLE_PLAIN
+        updates = {"title": title}
+    elif field == "company":
+        company = clean_company(text)
+        if not company:
+            return ASK_COMPANY
+        updates = {"company": company}
+    elif field == "linkedin":
+        link = parse_linkedin(text)
+        if not link and not is_skip(text):
+            return Result(ASK_LINKEDIN_AGAIN, log_inbound="[linkedin?]")
+        updates, log_inbound = {"linkedin": link}, "[linkedin]"
+    elif field == "interests":
+        updates = {"interests_raw": text}
+    elif field == "wants":
+        updates = {"wants_raw": text}
+    else:
+        await store.upsert_person({"phone": phone, "asking": None})
+        return None
+
+    merged = {**person, **updates}
+    if field in ("title", "company"):
+        updates["what_they_do"] = merged["what_they_do"] = f"{merged.get('title') or ''} at {merged.get('company') or ''}"
+    if field in ("title", "company", "interests", "wants"):
+        updates.update(await _build_profile(llm, merged))  # role, tags and embedding follow the new answer
+    await store.upsert_person({"phone": phone, **updates, "asking": None})
+    label = dict(EDIT_FIELDS)[field].lower().replace("linkedin", "LinkedIn")
+    return Result(EDIT_SAVED.format(field=label), log_inbound=log_inbound)
 
 
 def _missing_identity(person: dict[str, Any]) -> bool:

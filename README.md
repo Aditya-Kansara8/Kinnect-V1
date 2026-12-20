@@ -19,7 +19,7 @@ Text Kinnect, answer seven quick questions, and get everyone at your in-person e
 
 In match lists and "New match" texts, people are shown by first name, title and company, e.g. "1. Priya, ML Engineer at Ledgerly: <reason>". Phone numbers are never shown, and names are logged as `[name]` in `/api/turns`. People who signed up before names existed are shown by role. The next time they text, they're asked for name, title and company (tracked in `people.asking`), and their profile is then rebuilt. They stay matchable meanwhile. Demo bots show as "Bot N, <title> at <company> (demo)".
 
-`RESET` starts over at any point. `MATCHES` re-sends the current list at any time after finishing. After finishing, these also work, by text, in the browser tester and in the dashboard chat:
+`RESET` starts over at any point. `BACK` while answering goes back one question. `MATCHES` re-sends the current list at any time after finishing. After finishing, these also work, by text, in the browser tester and in the dashboard chat:
 
 | Text | What happens |
 |---|---|
@@ -27,6 +27,7 @@ In match lists and "New match" texts, people are shown by first name, title and 
 | `LINKEDIN 1` (or `LINKEDIN Priya`) | Asks them for their LinkedIn. They get a text and reply YES or NO (or send their link if they skipped it). Only on YES does it reach you. Once per pair, 5 asks an hour. Demo profiles can't be asked. |
 | `LINKEDIN linkedin.com/in/you` | Saves or changes your own LinkedIn. |
 | `DASHBOARD` | Sends your private dashboard link again. |
+| `EDIT` (or `EDIT 3`, `EDIT title`) | Shows your profile numbered 1–7 (event, name, title, company, LinkedIn, interests, who you want to meet). Reply with a number, then the new answer. Role, tags and embedding are rebuilt, so MATCHES reflects it. A new event gets the same "Did you mean …?" check. DONE keeps everything. |
 | an iMessage voice memo | Kinnect doesn't listen to audio. It replies with a tip: tap the mic on your keyboard and talk, and your phone types it. | The first message never contains a link: a link in a first text raises the risk of the line being flagged.
 
 **Events.** A Luma link (`lu.ma/x` or `luma.com/x`, with or without `?tk=`) becomes `luma:x`. Another link becomes `url:host/path`, and a typed name becomes `name:` plus its lowercased letters and digits, so "Merry Shipmas" and "MerryShipmas" are the same event. People only match when their keys are equal, so different spellings are clubbed into one key before saving:
@@ -86,6 +87,13 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 - **Timing:** each call is timed in `LLM._json` and collected per message by `track_model_calls()`. `POST /api/brain` returns `model` and `latency_ms` (total for that reply). Every reply that used a model logs "Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in 812 ms". The browser demo no longer shows this line (a tester read it as debug output); it carries a quiet "Texting runs on Linq. … written by Qwen on Nebius Token Factory" note instead, and the footer credits both.
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
+
+## What's new in v10
+
+- **Change answers in the chat.** `BACK` during sign-up goes back one question; `EDIT` afterwards shows your profile numbered 1–7 and changes one answer, rebuilding your matches. Quick-reply buttons for both in the browser.
+- **Organizer view** at `/organizer`: live counts for an event (attendees, matches made, % with a match, top interests and roles). No names or numbers.
+- **Two options when an event name is close:** "Did you mean Merry Shipmas? 1. Merry Shipmas 2. Merry Shipmas NYC", with both names as buttons.
+- **Match lists as cards** in the browser demo and dashboard chat.
 
 ## What's new in v8
 
@@ -171,6 +179,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 41 | A wrong answer meant RESET and all 7 questions again | `BACK` while answering, `EDIT` once done (one field, profile rebuilt) | v10 |
 | 40 | "Did you mean …? Reply YES or NO" didn't show what NO meant | The question lists both events as 1 and 2, with buttons named after each event | v10 |
 | 39 | Match lists in the browser demo were a wall of plain text | Drawn as cards in the site's style: number, name, title, why, an "Open with" box, dashed demo cards and a dashboard button. Texts unchanged | v10 |
 | 38 | First-time visitors didn't see the payoff before typing | An example match with an "Open with" line sits in the browser demo until the first message | v8 |
@@ -196,6 +205,8 @@ Still open: phone numbers appear in hosting logs through HTTP client request URL
 |---|---|
 | `POST /incoming` | Linq webhook. Handles `message.received` (both webhook versions), checks the signature, and replies through Linq. |
 | `POST /api/brain` | The shared logic. Body: `{"text": "...", "phone": "web-..."}`, or `{"text": "...", "token": "<dashboard token>"}` from the dashboard chat (acts as that person; nothing is texted). 30 messages a minute per visitor. Returns `{"reply": "...", "model": ..., "latency_ms": ...}` (`model` and `latency_ms` are null when no model was called). Never sends a text. |
+| `GET /organizer` | Organizer view for one event (`?event=` name or Luma link; Merry Shipmas by default): attendees (texted vs browser), matches made, share of attendees with a match, matches per attendee, top interests and roles shared by 2+. Counts only, no names or numbers; refreshes every 30 s. Linked from the landing page footer. |
+| `GET /api/organizer?event=…` | The numbers behind it. Demo profiles and bots aren't counted; a pair is a match when either person clears the match-list bar. Rate-limited like the dashboard. |
 | `GET /api/health` | Returns `{"status": "ok"}`. No auth. |
 | `GET /api/turns` | Message log, with phone numbers replaced by `user-xxxxxxxx` and names, numbers and emails masked. |
 | `GET /` | Landing page with a Text START button and QR code, how it works, commands, the browser tester and a visit counter. |
