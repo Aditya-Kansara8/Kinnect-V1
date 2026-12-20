@@ -100,3 +100,12 @@ def test_nav_links_the_organizer_view(client):
     html = client.get("/").text
     nav = html[html.index('<nav aria-label="Main">'):html.index("</nav>")]
     assert 'href="/organizer"' in nav and "Organizer view" in nav
+
+
+def test_progress_sits_above_the_input_and_counts_down():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    page = TestClient(app).get("/").text
+    assert page.index('id="progress"') > page.index('id="log"')
+    assert page.index('id="progress"') < page.index('id="tester"')
+    assert "more to your matches" in page

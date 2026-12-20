@@ -156,9 +156,9 @@
   .demo h2 { font-size: 1.5rem; margin-bottom: 4px; }
   .demo .sub { color: var(--muted); margin: 0 0 18px; }
   #try { padding-top: 8px; }
-  .progress { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+  .progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; color: var(--ink); font-size: .9rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .progress[hidden] { display: none; }
-  .progress-track { flex: 1; height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .progress-track { flex: 1 1 140px; height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
   .progress-fill { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .25s ease; }
   /* Example match shown before the first message, so visitors see the payoff. */
   .example { align-self: stretch; border: 1px dashed var(--line); border-radius: 14px; padding: 12px 14px; color: var(--muted); font-size: .9rem; }
@@ -305,15 +305,15 @@
       <div class="card demo">
         <h2 id="tester-title">Try it in the browser</h2>
         <p class="sub">Can't text a US number? Try it right here. Same logic as texting, and nothing is sent to a phone. Your matches show up the moment you finish the 7 questions. If only a few people have joined, you'll see demo profiles until more arrive.</p>
-        <div class="progress" id="progress" hidden>
-          <span id="progress-label">Question 1 of 7</span>
-          <span class="progress-track" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></span>
-        </div>
         <div id="log" aria-live="polite"><div class="example" id="example" aria-label="Example match">
           <span class="example-tag">What you'll get</span>
           <p><b>1. Daniel, Founder at Tabletalk:</b> you're both building voice agents</p>
           <p class="example-open">Open with: “What's the hardest part of voice latency for you?”</p>
         </div></div>
+        <div class="progress" id="progress" hidden>
+          <span id="progress-label">Question 1 of 7</span>
+          <span class="progress-track" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></span>
+        </div>
         <div id="chips" class="quick-replies" aria-label="Quick replies"></div>
         <form id="tester">
           <label for="msg" class="sr-only">Message</label>
@@ -603,7 +603,9 @@
   function showProgress(p) {
     if (!p) { progress.hidden = true; return; }
     progress.hidden = false;
-    document.getElementById("progress-label").textContent = "Question " + p.step + " of " + p.total;
+    const left = p.total - p.step;
+    document.getElementById("progress-label").textContent = "Question " + p.step + " of " + p.total +
+      (left ? " · " + left + " more to your matches" : " · last one, then your matches");
     document.getElementById("progress-fill").style.width = Math.round((p.step / p.total) * 100) + "%";
   }
   showChips(["START"]);
