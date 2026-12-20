@@ -296,6 +296,16 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 26. Demo attendees outranked real people (v6)
+
+**Problem.** A browser test after the shared pool went live replied "3 people at Merry Shipmas match you, plus demo profiles", but the top 3 had only one person (AK) and two demo attendees (Bot 13, Bot 5). Priya and Smty were pushed out.
+
+**Cause.** Ranking put the match-everyone bots last, but treated the +1-555 demo attendees like people and sorted them by score. They scored higher because their hand-written profiles fit well.
+
+**Fix.** `rank` in `app/matching.py` orders real people first, then demo attendees, then demo bots, with score deciding within each group. The reason prompt also now avoids "They both…", which showed up in the same run.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

@@ -104,3 +104,15 @@ def test_mixed_real_and_demo_counts_only_people():
     assert you_are_in(4, "X", demo_people=4) == (
         "You're in! 4 demo profiles fit you at X, and real people will show up as they join. Want your top 3?"
     )
+
+
+def test_real_people_rank_above_demo_attendees():
+    from app.matching import rank
+
+    me = {"role": "ai engineer", "tags": ["chess", "fine tuning"], "wants_roles": ["ai engineer"]}
+    demo = {"phone": "+1-555-0112", "role": "ai engineer", "tags": ["chess", "fine tuning"], "wants_roles": ["ai engineer"]}
+    person = {"phone": "+14155550111", "role": "ml engineer", "tags": ["rag"], "wants_roles": ["founder"]}
+    bot = {"phone": "+1-555-0200", "role": "founder", "tags": [], "wants_roles": [], "match_everyone": True}
+    ranked = rank(me, [bot, demo, person])
+    assert [c["phone"] for c in ranked] == ["+14155550111", "+1-555-0112", "+1-555-0200"]
+    assert ranked[1]["score"] > ranked[0]["score"]  # the demo fits better, but people come first

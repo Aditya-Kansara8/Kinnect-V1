@@ -6,6 +6,8 @@ import math
 import re
 from typing import Any, Iterable
 
+from .bots import is_bot_phone
+
 W_ROLE, W_TAGS, W_VECTOR = 0.5, 0.3, 0.2
 # Someone "matches you" when their score clears this bar. Role fit in one
 # direction alone (0.25) is enough; a vague vector resemblance is not.
@@ -92,8 +94,9 @@ def score(me: dict[str, Any], other: dict[str, Any]) -> float:
 def rank(me: dict[str, Any], candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Score every candidate and return those that match, best first.
 
-    Demo bots (match_everyone) always clear the bar, and come after every real
-    person so they only fill empty slots.
+    Demo bots (match_everyone) always clear the bar. Real people come first,
+    then demo attendees (+1-555 numbers), then demo bots, so demos only fill
+    empty slots.
     """
     scored = []
     for c in candidates:
@@ -102,8 +105,12 @@ def rank(me: dict[str, Any], candidates: list[dict[str, Any]]) -> list[dict[str,
             s = max(s, MATCH_MIN_SCORE)
         scored.append({**c, "score": s})
     scored = [c for c in scored if c["score"] >= MATCH_MIN_SCORE]
+    # Real people first, then demo attendees (+1-555), then match-everyone bots.
     scored.sort(
-        key=lambda c: (not c.get("match_everyone"), c["score"], c.get("similarity") or 0), reverse=True
+        key=lambda c: (
+            not c.get("match_everyone"), not is_bot_phone(c.get("phone")), c["score"], c.get("similarity") or 0,
+        ),
+        reverse=True,
     )
     return scored
 
