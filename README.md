@@ -171,6 +171,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 39 | Match lists in the browser demo were a wall of plain text | Drawn as cards in the site's style: number, name, title, why, an "Open with" box, dashed demo cards and a dashboard button. Texts unchanged | v10 |
 | 38 | First-time visitors didn't see the payoff before typing | An example match with an "Open with" line sits in the browser demo until the first message | v8 |
 | 37 | Browser demo showed "Answered by Qwen… in 4227 ms" under replies, which read as debug output | Timing kept in the logs only; a quiet "written by Qwen on Nebius" note under the chat | v8 |
 | 36 | After the last question: "4 demo profiles fit you"; then MATCHES said "No strong fit yet" and listed real people too | The last-question reply counts the same way as MATCHES: real people at the event first, then demo profiles | v8 |

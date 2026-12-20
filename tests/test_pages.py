@@ -83,3 +83,14 @@ def test_demo_shows_an_example_match_before_typing(client):
     assert html.index('id="log"') < html.index('id="example"') < html.index('id="tester"')
     assert "Open with:" in html[html.index('id="example"'):html.index('id="tester"')]
     assert "example.remove();" in html and "log.replaceChildren(example);" in html
+
+
+def test_demo_draws_match_lists_as_cards(client):
+    # Match lists get the site's card style in the browser; texts stay plain.
+    html = client.get("/").text
+    assert "function matchList(text)" in html and 'node("div", "ml-card"' in html
+    assert "Open your dashboard" in html and ".ml-open {" in html
+    # Names and lines go in with textContent, never as HTML.
+    start = html.index("function matchList(text)")
+    body = html[start:html.index("    return wrap;", start)]
+    assert "innerHTML" not in body

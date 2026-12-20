@@ -168,6 +168,30 @@
   .bubble.in { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
   .bubble.out { align-self: flex-start; background: var(--card-2); border-bottom-left-radius: 6px; }
   .bubble a { color: var(--accent); word-break: break-all; }
+  /* Match lists in the browser demo, drawn as cards. */
+  .ml { align-self: stretch; display: grid; gap: 10px; padding: 14px; background: var(--card-2); border: 1px solid var(--line); border-radius: 18px; border-bottom-left-radius: 6px; font-size: .93rem; }
+  .ml p { margin: 0; }
+  .ml-header { font-weight: 600; }
+  .ml-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 13px; display: grid; gap: 8px; }
+  .ml-card:not(.ml-demo) { border-color: rgba(139, 123, 255, .35); box-shadow: 0 0 0 1px rgba(139, 123, 255, .08), 0 8px 24px rgba(0, 0, 0, .25); }
+  .ml-head { display: flex; align-items: center; gap: 10px; }
+  .ml-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: .82rem; }
+  .ml-who { display: flex; flex-direction: column; min-width: 0; }
+  .ml-who b { font-weight: 650; }
+  .ml-title { color: var(--muted); font-size: .84rem; }
+  .ml-tag { margin-left: auto; flex: none; font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+  .ml-why { color: var(--muted); }
+  .ml-open { display: grid; gap: 2px; padding: 8px 11px; border-radius: 10px; background: var(--accent-soft); border-left: 3px solid var(--accent); }
+  .ml-open-label { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .ml-open-text { color: var(--ink); }
+  .ml-demo { padding: 10px 12px; border-style: dashed; }
+  .ml-demo .ml-open { background: transparent; border-left-color: var(--line); }
+  .ml-demo .ml-open-label { color: var(--faint); }
+  .ml-section { margin-top: 6px; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .ml-note { color: var(--muted); font-size: .84rem; line-height: 1.45; }
+  .ml-note a { color: var(--accent); }
+  .ml-dash { justify-self: start; display: inline-flex; align-items: center; padding: 9px 15px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 650; text-decoration: none; }
+  .ml-dash:hover { filter: brightness(1.08); }
   /* "Kinnect is typing…" while a reply is on its way. */
   .typing { align-self: flex-start; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .85rem; }
   .typing-dots { display: inline-flex; gap: 4px; padding: 12px 14px; background: var(--card-2); border-radius: 18px; border-bottom-left-radius: 6px; }
@@ -441,20 +465,90 @@
   const example = document.getElementById("example");
   function bubble(text, cls) {
     example.remove();
+    const list = cls === "out" ? matchList(String(text)) : null;
+    if (list) {
+      log.appendChild(list);
+      log.scrollTop = list.offsetTop - log.offsetTop - 8;  // start of the list, not its end
+      return;
+    }
     const el = document.createElement("div");
     el.className = "bubble " + cls;
-    // Dashboard and LinkedIn links in replies are clickable; everything else is plain text.
-    for (const part of String(text).split(/(https:\/\/[^\s]+)/g)) {
+    linkify(el, String(text));
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  // Dashboard and LinkedIn links in replies are clickable; everything else is plain text.
+  function linkify(el, text) {
+    for (const part of text.split(/(https:\/\/[^\s]+)/g)) {
       if (/^https:\/\//.test(part)) {
         const a = document.createElement("a");
         a.href = part; a.textContent = part; a.target = "_blank"; a.rel = "noopener noreferrer";
         el.appendChild(a);
-      } else {
+      } else if (part) {
         el.appendChild(document.createTextNode(part));
       }
     }
-    log.appendChild(el);
-    log.scrollTop = log.scrollHeight;
+  }
+
+  function node(tag, cls, text) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  // A match list (the same text a texter gets) drawn as cards in the site's style.
+  // Anything that isn't a match list stays a plain bubble.
+  function matchList(text) {
+    const lines = text.split("\n");
+    if (!lines.some((l) => /^\s*Open with: /.test(l))) return null;
+    const wrap = node("div", "ml");
+    let card = null;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      let m;
+      if ((m = line.match(/^(\d+)\.\s(.+?):\s(.*)$/)) || (m = line.match(/^-\s(.+?):\s(.*)$/))) {
+        const numbered = m.length === 4;
+        const label = numbered ? m[2] : m[1];
+        const why = numbered ? m[3] : m[2];
+        const demo = / \(demo\)$/.test(label);
+        const clean = label.replace(/ \(demo\)$/, "");
+        const comma = clean.indexOf(", ");
+        card = node("div", "ml-card" + (demo ? " ml-demo" : ""));
+        const head = node("div", "ml-head");
+        if (numbered) head.appendChild(node("span", "ml-n", m[1]));
+        const who = node("div", "ml-who");
+        who.appendChild(node("b", null, comma > 0 ? clean.slice(0, comma) : clean));
+        if (comma > 0) who.appendChild(node("span", "ml-title", clean.slice(comma + 2)));
+        head.appendChild(who);
+        if (demo) head.appendChild(node("span", "ml-tag", "demo"));
+        card.appendChild(head);
+        card.appendChild(node("p", "ml-why", why));
+        wrap.appendChild(card);
+      } else if ((m = line.match(/^Open with: "(.*)"$/)) && card) {
+        const box = node("div", "ml-open");
+        box.appendChild(node("span", "ml-open-label", "Open with"));
+        box.appendChild(node("span", "ml-open-text", "\u201c" + m[1] + "\u201d"));
+        card.appendChild(box);
+      } else if (line === "Bots for demo:") {
+        wrap.appendChild(node("div", "ml-section", "Bots for demo"));
+        card = null;
+      } else if ((m = line.match(/^(.*?):\s(https:\/\/\S+)$/))) {
+        const a = node("a", "ml-dash", "Open your dashboard \u2192");
+        a.href = m[2]; a.target = "_blank"; a.rel = "noopener noreferrer";
+        wrap.appendChild(a);
+        card = null;
+      } else {
+        const first = !wrap.childNodes.length;
+        const p = node("p", first ? "ml-header" : "ml-note");
+        linkify(p, line);
+        wrap.appendChild(p);
+        card = null;
+      }
+    }
+    return wrap;
   }
 
   // "Kinnect is typing…": shown the moment a message is sent, removed when the reply lands.
