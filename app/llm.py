@@ -186,11 +186,13 @@ class LLM:
         todo = list(range(len(matches)))
         for _attempt in range(2):
             got = await self._match_copy_once(me, [matches[i] for i in todo])
+            if got is None:  # provider down or nothing usable: don't call again
+                break
             for i, item in zip(todo, got):
                 if item:
                     out[i] = item
             todo = [i for i in todo if out[i] is None]
-            if not todo or got is None:
+            if not todo:
                 break
         return [o or (fallback_why(me, m), fallback_opener(me, m), False) for o, m in zip(out, matches)]
 
