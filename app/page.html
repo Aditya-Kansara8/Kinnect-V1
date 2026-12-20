@@ -157,6 +157,12 @@
   .progress[hidden] { display: none; }
   .progress-track { flex: 1; height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
   .progress-fill { display: block; height: 100%; width: 0; background: var(--accent); border-radius: inherit; transition: width .25s ease; }
+  /* Example match shown before the first message, so visitors see the payoff. */
+  .example { align-self: stretch; border: 1px dashed var(--line); border-radius: 14px; padding: 12px 14px; color: var(--muted); font-size: .9rem; }
+  .example p { margin: 4px 0 0; }
+  .example b { color: var(--ink); font-weight: 600; }
+  .example-tag { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+  .example-open { font-style: italic; }
   #log { display: flex; flex-direction: column; gap: 8px; min-height: 80px; max-height: 420px; overflow-y: auto; margin-bottom: 16px; padding: 4px 2px; }
   .bubble { max-width: 85%; padding: 9px 13px; border-radius: 18px; white-space: pre-wrap; word-wrap: break-word; font-size: .95rem; }
   .bubble.in { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
@@ -262,7 +268,11 @@
           <span id="progress-label">Question 1 of 7</span>
           <span class="progress-track" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></span>
         </div>
-        <div id="log" aria-live="polite"></div>
+        <div id="log" aria-live="polite"><div class="example" id="example" aria-label="Example match">
+          <span class="example-tag">What you'll get</span>
+          <p><b>1. Daniel, Founder at Tabletalk:</b> you're both building voice agents</p>
+          <p class="example-open">Open with: “What's the hardest part of voice latency for you?”</p>
+        </div></div>
         <div id="chips" class="quick-replies" aria-label="Quick replies"></div>
         <form id="tester">
           <label for="msg" class="sr-only">Message</label>
@@ -427,7 +437,10 @@
   }
   let sessionId = localStorage.getItem("kinnect-tester-id") || newId();
 
+  // The example match steps aside once the conversation starts.
+  const example = document.getElementById("example");
   function bubble(text, cls) {
+    example.remove();
     const el = document.createElement("div");
     el.className = "bubble " + cls;
     // Dashboard and LinkedIn links in replies are clickable; everything else is plain text.
@@ -515,7 +528,7 @@
 
   document.getElementById("reset").addEventListener("click", () => {
     sessionId = newId();
-    log.replaceChildren();
+    log.replaceChildren(example);
     showChips(["START"]);
     showProgress(null);
     input.focus();

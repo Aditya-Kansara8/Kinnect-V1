@@ -400,6 +400,14 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 38. The payoff wasn't visible before typing (v8)
+
+**Problem.** A reviewer liked the chat sign-up but suggested showing "a tiny example of a finished intro card early, so first-time visitors see the payoff before they start typing." The example in the phone mockup is further down the page, below the browser demo.
+
+**Fix.** The browser demo's empty chat now holds a faded "What you'll get" card: one example match with its "Open with" line. It goes away with the first message and comes back after "Start a new test conversation".
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

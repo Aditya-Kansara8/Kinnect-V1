@@ -75,3 +75,11 @@ def test_demo_hides_model_timing_but_credits_nebius(client):
     assert "NebiusModelBadge" not in html and "Answered by" not in html
     assert "Qwen on Nebius Token Factory" in html
     assert "Texting runs on Linq." in html and "Texting&nbsp;by&nbsp;Linq" in html
+
+
+def test_demo_shows_an_example_match_before_typing(client):
+    # Review: "show a tiny example of a finished intro card early".
+    html = client.get("/").text
+    assert html.index('id="log"') < html.index('id="example"') < html.index('id="tester"')
+    assert "Open with:" in html[html.index('id="example"'):html.index('id="tester"')]
+    assert "example.remove();" in html and "log.replaceChildren(example);" in html
