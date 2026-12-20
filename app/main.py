@@ -341,7 +341,11 @@ async def _owner(request: Request, token: str) -> dict:
     """The person whose dashboard this is. 404 for anything that isn't a live link."""
     if not TOKEN_RE.match(token or ""):
         raise HTTPException(status_code=404, detail="This dashboard link isn't valid.")
-    me = await request.app.state.store.get_person_by_token(token)
+    try:
+        me = await request.app.state.store.get_person_by_token(token)
+    except Exception as exc:  # dash_token column missing until schema.sql is re-run
+        log.error("dashboard lookup failed: %s", type(exc).__name__)
+        me = None
     if not me:
         raise HTTPException(status_code=404, detail="This dashboard link isn't valid.")
     return me
