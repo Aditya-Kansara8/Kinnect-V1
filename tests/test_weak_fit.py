@@ -1,5 +1,7 @@
 """People at the event who don't clear the bar are still shown when nobody does."""
 
+from app import brain
+
 from app.brain import FIRST_AT_EVENT
 from tests.test_app import client, onboard, web  # noqa: F401  (fixture)
 
@@ -17,4 +19,5 @@ def test_no_strong_fit_still_shows_who_is_there(client):
 
 def test_first_only_when_alone(client):
     last = onboard(client, "web-alone001", "Lonely Meetup", "product designer")
-    assert last[-1] == FIRST_AT_EVENT.format(event="Lonely Meetup")
+    # Browser testers have no phone, so they're told to check back, not promised a text.
+    assert last[-1] == brain.FIRST_AT_EVENT_WEB.format(event="Lonely Meetup")

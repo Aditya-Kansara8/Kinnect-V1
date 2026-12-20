@@ -79,6 +79,9 @@ ASK_WANTS = "Last one: who do you want to meet tonight?"
 NUDGE = "Text MATCHES for your list, EDIT to change an answer, or RESET to start over."
 FIRST_AT_EVENT = "You're one of the first at {event}! I'll text you as soon as someone who fits joins."
 STILL_WAITING = "No one who fits at {event} yet. I'll text you as soon as someone does."
+# Browser testers have no phone to text, so they're told to check back instead.
+FIRST_AT_EVENT_WEB = "You're one of the first at {event}! Text MATCHES later to see who's joined."
+STILL_WAITING_WEB = "No one who fits at {event} yet. Check back with MATCHES as more people join."
 DEMO_OFFER = " Want to see 3 demo matches meanwhile? Reply YES."
 NO_STRONG_FIT = "You're in! No strong fit at {event} yet, but {others} here. Want to see who? Reply YES."
 WEAK_HEADER = "No strong fit at {event} yet, but here's who's there:"
@@ -166,7 +169,9 @@ class Result:
     latency_ms: int | None = None
 
 
-def you_are_in(count: int, event: str, demo: bool = False, others: int = 0, demo_people: int = 0) -> str:
+def you_are_in(
+    count: int, event: str, demo: bool = False, others: int = 0, demo_people: int = 0, web: bool = False
+) -> str:
     """`count` is everyone who matches except the match-everyone bots; `demo_people`
     of them are demo profiles (+1-555), which aren't counted as people.
     `others`: real people at the event who don't clear the bar.
@@ -188,7 +193,7 @@ def you_are_in(count: int, event: str, demo: bool = False, others: int = 0, demo
         who = "1 other person is" if others == 1 else f"{others} others are"
         return NO_STRONG_FIT.format(event=event, others=who)
     if count == 0:
-        return FIRST_AT_EVENT.format(event=event) + (DEMO_OFFER if demo else "")
+        return (FIRST_AT_EVENT_WEB if web else FIRST_AT_EVENT).format(event=event) + (DEMO_OFFER if demo else "")
     if count == 1:
         ask = "Want the list?" if demo else "Want your match?"
         return f"You're in! 1 person at {event} matches you. {ask}"
@@ -419,6 +424,7 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
             demo=len(ranked) > len(matches),
             others=0 if any(not is_demo(m) for m in matches) else len([w for w in weak if not is_demo(w)]),
             demo_people=sum(is_bot_phone(m.get("phone")) for m in matches),
+            web=person.get("source") == "web",
         )
 
         async def followup(deliver: Deliver) -> None:
@@ -680,7 +686,7 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str | Result
     event = me.get("event_label") or "your event"
     people, demos, strong = await followups.lineup(store, me)
     if not people and not demos:
-        return STILL_WAITING.format(event=event)
+        return (STILL_WAITING_WEB if me.get("source") == "web" else STILL_WAITING).format(event=event)
     if me.get("step") == "waiting" and strong:
         await store.upsert_person({"phone": me["phone"], "step": "ready"})
     listed = people[: followups.MAX_LISTED]

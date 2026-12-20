@@ -2,6 +2,8 @@
 
 import re
 
+from app import brain
+
 import pytest
 
 from tests.test_app import client, text_in, web  # noqa: F401  (fixture)
@@ -59,5 +61,16 @@ def test_browser_replies_match_texting(client, name):
     _demo_world(client.app_state.store)
     by_browser = [web(client, sid, t) for t in texts]
     # Each path has its own private dashboard link; everything else is identical.
-    same = lambda replies: [re.sub(r"/me/[\w-]+", "/me/<token>", r) for r in replies]  # noqa: E731
+    # Identical except the "I'll text you" promise: browser testers have no phone, so they're told to check back.
+    web_only = {brain.FIRST_AT_EVENT_WEB.split("{event}")[1]: brain.FIRST_AT_EVENT.split("{event}")[1],
+                brain.STILL_WAITING_WEB.split("{event}")[1]: brain.STILL_WAITING.split("{event}")[1]}
+
+    def same(replies):
+        out = []
+        for r in replies:
+            r = re.sub(r"/me/[\w-]+", "/me/<token>", r)
+            for web, sms in web_only.items():
+                r = r.replace(web, sms)
+            out.append(r)
+        return out
     assert same(by_browser) == same(by_text)

@@ -322,6 +322,7 @@ async def board(store: Store, llm: LLM, me: dict[str, Any]) -> dict[str, Any]:
             "name": first_name(me.get("name")) or "there",
             "event": me.get("event_label") or "your event",
             "linkedin": me.get("linkedin") or "",
+            "texted": (me.get("source") or "sms") == "sms",
         },
         "strong": strong,
         "people": [c for c in cards if not c["demo"]],

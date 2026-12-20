@@ -134,7 +134,7 @@ def test_questionnaire_steps_and_saved_row(client):
         ASK_INTERESTS,
     ]
     assert replies[6] == ASK_WANTS
-    assert replies[7] == "You're one of the first at lu.ma/demo-night! I'll text you as soon as someone who fits joins."
+    assert replies[7] == "You're one of the first at lu.ma/demo-night! Text MATCHES later to see who's joined."
     row = client.app_state.store.people["web-aaaaaa"]
     assert row["step"] == "waiting"
     assert row["event_key"] == "luma:demo-night"

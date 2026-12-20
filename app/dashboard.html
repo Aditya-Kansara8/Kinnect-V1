@@ -327,7 +327,8 @@
       kids.push(h("div", { class: "people" }, s.people.map(personCard)));
       if (s.more) kids.push(h("p", { class: "muted" }, "+" + s.more + " more at " + s.me.event + "."));
     } else {
-      kids.push(h("div", { class: "card empty" }, "Real people at " + s.me.event + " show up here as they join. You'll get a text when someone who fits does."));
+      kids.push(h("div", { class: "card empty" }, "Real people at " + s.me.event + " show up here as they join. " +
+        (s.me.texted ? "You'll get a text when someone who fits does." : "No matches yet, so check back here as more people join.")));
     }
     if (s.demos.length) {
       kids.push(h("h2", {}, "Bots for demo"));
