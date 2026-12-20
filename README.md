@@ -83,7 +83,7 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
   - `why_lines`: the reason in heads-up texts;
   - `memo`: the two-sentence summary and LinkedIn note for "I met them" notes.
 - **Embeddings** stay on the `LLM_*` provider (`LLM.embed`). Without `LLM_API_KEY` there's no vector similarity, and matching uses role fit and tags.
-- **Timing:** each call is timed in `LLM._json` and collected per message by `track_model_calls()`. `POST /api/brain` returns `model` and `latency_ms` (total for that reply). Every reply that used a model logs "Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in 812 ms". The browser demo no longer shows this line (a tester read it as debug output); it carries a quiet "written by Qwen on Nebius Token Factory" note instead.
+- **Timing:** each call is timed in `LLM._json` and collected per message by `track_model_calls()`. `POST /api/brain` returns `model` and `latency_ms` (total for that reply). Every reply that used a model logs "Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in 812 ms". The browser demo no longer shows this line (a tester read it as debug output); it carries a quiet "Texting runs on Linq. … written by Qwen on Nebius Token Factory" note instead, and the footer credits both.
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 

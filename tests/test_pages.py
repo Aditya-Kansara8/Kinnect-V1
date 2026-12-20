@@ -74,3 +74,4 @@ def test_demo_hides_model_timing_but_credits_nebius(client):
     html = client.get("/").text
     assert "NebiusModelBadge" not in html and "Answered by" not in html
     assert "Qwen on Nebius Token Factory" in html
+    assert "Texting runs on Linq." in html and "Texting&nbsp;by&nbsp;Linq" in html
