@@ -454,6 +454,22 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 45. The browser option was easy to miss (v11)
+
+**Problem.** A tester said the landing page pushes the QR code and "Text START" first, so the browser demo was easy to miss, though most testers can't text a US number.
+
+**Fix.** "Try it in your browser" is now a filled main button the same size as "Text START", with "No app or US number needed" under it.
+
+---
+
+## 46. Unclear how long matching takes (v11)
+
+**Problem.** The same tester wasn't sure how long matchmaking takes with few people online.
+
+**Fix.** The browser demo says matches show up the moment you finish the 7 questions, and that you'll see demo profiles until more people join.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.
