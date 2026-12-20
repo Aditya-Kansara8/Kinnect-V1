@@ -64,10 +64,10 @@ def test_bots_match_real_texters_but_are_never_texted(client, tmp_path, monkeypa
     for t in ("hi", "Merry Shipmas", "Sam", "founder building climate software", "Acme", "climate", "investors"):
         text_in(client, phone, t)
     # Investor bot (both-way fit) and ML engineer bot (one-way) match the real founder.
-    assert client.sent[-1] == (phone, "You're in! 2 demo profiles fit you at Merry Shipmas, and real people will show up as they join. Want your top 2?")
+    assert client.sent[-1] == (phone, "You're in! 2 demo profiles fit you at Merry Shipmas, and real people will show up as they join. Want to see them?")
     text_in(client, phone, "MATCHES")
     assert client.sent[-1][1].splitlines() == [
-        "Your top 2 at Merry Shipmas:",
+        brain.DEMO_HEADER.format(event="Merry Shipmas", n=2),
         "1. Bot 1, Angel investor at Fund X (demo): why-investor",
         "2. Bot 3, ML engineer at Lab Z (demo): why-ml engineer",
         brain.DEMO_NOTE.format(event="Merry Shipmas"),

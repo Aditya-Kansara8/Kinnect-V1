@@ -1,7 +1,7 @@
 """Three demo bots (Bot1, Bot2, Bot3) that match every profile, at every event.
 
 They give first-timers an example of the payoff ("text MATCHES to see what a
-match looks like") and fill empty slots in anyone's top 3. They are:
+match looks like") and appear under "Bots for demo" after the real people in anyone's list. They are:
   - always tagged "(demo)" when shown (see app/people.py),
   - listed after real people at the event,
   - never counted in "X people at <event> match you",

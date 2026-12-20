@@ -1,6 +1,6 @@
 # Kinnect
 
-Text Kinnect, answer four quick questions, and get the 3 people at your event you should meet. Built for the Merry Shipmas Linq challenge.
+Text Kinnect, answer four quick questions, and get everyone at your event you should meet, best fit first. Built for the Merry Shipmas Linq challenge.
 
 ## Conversation
 
@@ -12,13 +12,13 @@ Text Kinnect, answer four quick questions, and get the 3 people at your event yo
 | `title` | "And which company are you at?" | `title` |
 | `company` | "Nice. What are you into? A few interests is perfect." | `company` (and `what_they_do` = "<title> at <company>") |
 | `interests` | "Last one: who do you want to meet tonight?" | `interests_raw` |
-| `wants` | "You're in! X people at <event> match you. Want your top 3?" | `wants_raw`, then the profile |
-| `ready` | On YES or MATCHES: their top 3 (or however many exist), one line each on why | — |
+| `wants` | "You're in! X people at <event> match you. Want the list?" | `wants_raw`, then the profile |
+| `ready` | On YES or MATCHES: every real person who fits, best fit first (up to 25, then "+N more"), one line each on why; then "Bots for demo:" with up to 3 demo profiles | — |
 | `waiting` | Nobody fit when they finished: "You're one of the first at <event>! I'll text you as soon as someone who fits joins." | — |
 
-In top-3 lists and "New match" texts, people are shown by first name, title and company, e.g. "1. Priya, ML Engineer at Ledgerly: <reason>". Phone numbers are never shown, and names are logged as `[name]` in `/api/turns`. People who signed up before names existed are shown by role. The next time they text, they're asked for name, title and company (tracked in `people.asking`), and their profile is then rebuilt. They stay matchable meanwhile. Demo bots show as "Bot N, <title> at <company> (demo)".
+In match lists and "New match" texts, people are shown by first name, title and company, e.g. "1. Priya, ML Engineer at Ledgerly: <reason>". Phone numbers are never shown, and names are logged as `[name]` in `/api/turns`. People who signed up before names existed are shown by role. The next time they text, they're asked for name, title and company (tracked in `people.asking`), and their profile is then rebuilt. They stay matchable meanwhile. Demo bots show as "Bot N, <title> at <company> (demo)".
 
-`RESET` starts over at any point. `MATCHES` re-sends the current top 3 at any time after finishing. The first message never contains a link: a link in a first text raises the risk of the line being flagged.
+`RESET` starts over at any point. `MATCHES` re-sends the current list at any time after finishing. The first message never contains a link: a link in a first text raises the risk of the line being flagged.
 
 **Events.** A Luma link (`lu.ma/x` or `luma.com/x`, with or without `?tk=`) becomes `luma:x`. Another link becomes `url:host/path`, and a typed name becomes `name:` plus its lowercased letters and digits, so "Merry Shipmas" and "MerryShipmas" are the same event. People only match when their keys are equal, so different spellings are clubbed into one key before saving:
 
@@ -49,7 +49,7 @@ A person "matches you" at a score of 0.2 or more (`MATCH_MIN_SCORE`). On YES, th
 
 **Demo bots Bot1, Bot2, Bot3.** These three profiles (`app/demo_bots.py`, `people.match_everyone = true`) match every profile at every event, from both texters and browser testers. They let a first-timer picture the payoff. When you're first at an event, the reply adds "Want to see 3 demo matches meanwhile? Reply YES.", and YES or MATCHES then shows the 3 demo matches. Bots:
 
-- come after every real person, so they only fill empty slots in a top 3,
+- come after every real person, and get their own "Bots for demo:" section after the real people,
 - are never counted in "X people match you",
 - are always tagged "(demo)",
 - are never texted or sent heads-ups.
@@ -70,11 +70,15 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 - **Endpoint:** `https://api.tokenfactory.nebius.com/v1`, the global URL.
 - **Where it's called:** `app/llm.py`. `LLM.__init__` creates the Nebius `AsyncOpenAI` client (`chat_client`), and `LLM._json` sends every chat completion through it. Two calls use it:
   - `extract_profile`: one call per signup that turns the answers into role, tags and who they want to meet;
-  - `why_lines`: the one-line "why you should meet" reasons in the top 3 and in heads-up texts.
+  - `why_lines`: the one-line "why you should meet" reasons in match lists and in heads-up texts.
 - **Embeddings** stay on the `LLM_*` provider (`LLM.embed`). Without `LLM_API_KEY` there's no vector similarity, and matching uses role fit and tags.
 - **Timing:** each call is timed in `LLM._json` and collected per message by `track_model_calls()`. `POST /api/brain` returns `model` and `latency_ms` (total for that reply). The browser demo shows them under the reply as a NebiusModelBadge: "Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in 812 ms". Texted replies log the same line. Replies that needed no model call (most questions) have no badge.
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
+
+## What's new in v7
+
+- **Every match, not just 3:** MATCHES lists every real person who fits, best fit first ("Your matches at Merry Shipmas, best fit first:"), up to 25 and then "+N more". Demo profiles come after them under **"Bots for demo:"** (up to 3), so they never take a real person's place. "Want your top 3?" is now "Want the list?".
 
 ## What's new in v6
 
@@ -141,6 +145,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 27 | Only 3 matches shown, real people mixed with demo profiles | List every real person best fit first, then a separate "Bots for demo" section | v7 |
 | 25 | Browser testers never saw real texters (and vice versa), so results differed | One shared pool; heads-ups routed by each recipient's own source | v6 |
 | 24 | Demo profiles were counted as "people" and got a "How to meet" note | Counted as demo profiles; meeting note only when a real person is listed. Browser and texting replies tested to be identical | v6 |
 

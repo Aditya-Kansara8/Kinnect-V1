@@ -157,11 +157,11 @@ def test_matching_counts_and_top_three(client):
 
     reply = onboard(client, "web-fnd001", ev, "founder building climate software")[-1]
     # investor (both-way role fit) and ml engineer (one-way + tags) match; designer doesn't.
-    assert reply == "You're in! 2 people at lu.ma/demo match you. Want your top 2?"
+    assert reply == "You're in! 2 people at lu.ma/demo match you. Want the list?"
 
     top = web(client, "web-fnd001", "yes")
     assert top.splitlines() == [
-        "Your top 2 at lu.ma/demo:",
+        "Your matches at lu.ma/demo, best fit first:",
         "1. Priya, Climate vc partner at Ledgerly: why-investor",
         "2. Ravi, Ml engineer at a startup at Lab Z: why-ml engineer",
         brain.HOW_TO_MEET.format(event="lu.ma/demo"),
@@ -230,7 +230,7 @@ def test_home_page(client):
 
 def test_you_are_in_wording():
     assert brain.you_are_in(1, "X") == "You're in! 1 person at X matches you. Want your match?"
-    assert brain.you_are_in(5, "X") == "You're in! 5 people at X match you. Want your top 3?"
+    assert brain.you_are_in(5, "X") == "You're in! 5 people at X match you. Want the list?"
 
 
 def test_is_yes():

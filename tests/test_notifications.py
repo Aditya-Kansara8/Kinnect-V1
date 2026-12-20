@@ -68,11 +68,11 @@ def test_eleventh_person_matches_two_of_ten(client):
             "New match at lu.ma/demo: Grace, Founder building climate software at Tabletalk, why-founder. "
             "Reply MATCHES to see your list."
         ]
-    assert texts_to(client, "+10000000299")[-1] == "You're in! 2 people at lu.ma/demo match you. Want your top 2?"
+    assert texts_to(client, "+10000000299")[-1] == "You're in! 2 people at lu.ma/demo match you. Want the list?"
 
-    # Fewer than 3 matches: MATCHES sends the 2 that exist.
+    # MATCHES sends every match, best fit first.
     text_in(client, "+10000000299", "MATCHES")
-    assert texts_to(client, "+10000000299")[-1].splitlines()[0] == "Your top 2 at lu.ma/demo:"
+    assert texts_to(client, "+10000000299")[-1].splitlines()[0] == "Your matches at lu.ma/demo, best fit first:"
     # And the investors can pull their list right away.
     text_in(client, "+10000000201", "matches")
     assert "1. Grace, Founder building climate software at Tabletalk: why-founder" in texts_to(client, "+10000000201")[-1]

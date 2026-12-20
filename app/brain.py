@@ -8,7 +8,7 @@ Steps, stored in people.step:
   company    -> waiting for their company
   interests  -> waiting for their interests
   wants      -> waiting for who they want to meet tonight
-  ready      -> profile built and has matches; YES / MATCHES sends their top 3
+  ready      -> profile built and has matches; YES / MATCHES sends their match list
   waiting    -> profile built, nobody fits yet; texted when someone who fits joins
 
 When someone finishes, everyone already finished at the same event who matches
@@ -54,10 +54,10 @@ ASK_TITLE_PLAIN = "What's your current title?"
 ASK_COMPANY = "And which company are you at?"
 ASK_NAME_AGAIN = "Sorry, what's your name?"
 UPDATE_NAME = "Quick update: Kinnect now shows names. What's your name?"
-UPDATE_DONE = "Thanks, you're all set. Text MATCHES for your top 3."
+UPDATE_DONE = "Thanks, you're all set. Text MATCHES for your list."
 ASK_INTERESTS = "Nice. What are you into? A few interests is perfect."
 ASK_WANTS = "Last one: who do you want to meet tonight?"
-NUDGE = "Text MATCHES for your top 3, or RESET to start over."
+NUDGE = "Text MATCHES for your list, or RESET to start over."
 FIRST_AT_EVENT = "You're one of the first at {event}! I'll text you as soon as someone who fits joins."
 STILL_WAITING = "No one who fits at {event} yet. I'll text you as soon as someone does."
 DEMO_OFFER = " Want to see 3 demo matches meanwhile? Reply YES."
@@ -70,6 +70,9 @@ HOW_TO_MEET = (
     "Kinnect never shares numbers, so this happens in person."
 )
 DEMO_NOTE = "These are demo profiles to show how it works. Real people at {event} will show up here as they join."
+BOTS_HEADER = "Bots for demo:"
+MAX_LISTED = 25  # real people in one list; the rest are counted
+DEMO_SHOWN = 3  # demo profiles shown under "Bots for demo"
 NOT_DONE = "Almost there. {question}"
 HEADS_UP = "New match at {event}: {who}, {reason}. Reply MATCHES to see your list."
 
@@ -77,7 +80,7 @@ MAX_ANSWER = 500
 CANDIDATE_LIMIT = 200
 YES_WORDS = {
     "yes", "y", "yeah", "yea", "yep", "yup", "sure", "ok", "okay", "please",
-    "top 3", "top3", "match", "go", "send", "send them", "show me",
+    "top 3", "top3", "match", "go", "send", "send them", "show me", "list", "the list", "see them",
 }
 QUESTIONS = {
     "event": ASK_EVENT_AGAIN,
@@ -111,26 +114,21 @@ def you_are_in(count: int, event: str, demo: bool = False, others: int = 0, demo
     `demo`: match-everyone bots are around to show examples."""
     humans = count - demo_people
     if count and not humans:
-        top = "your top 3" if count >= 3 or demo else ("your match" if count == 1 else f"your top {count}")
         what = "1 demo profile fits" if count == 1 else f"{count} demo profiles fit"
-        return f"You're in! {what} you at {event}, and real people will show up as they join. Want {top}?"
+        return f"You're in! {what} you at {event}, and real people will show up as they join. Want to see them?"
     if humans and demo_people:
-        ask = "Want your top 3?" if count >= 3 or demo else f"Want your top {count}?"  # count >= 2 here
         people = "1 person" if humans == 1 else f"{humans} people"
         verb = "matches" if humans == 1 else "match"
-        return f"You're in! {people} at {event} {verb} you, plus demo profiles. {ask}"
+        return f"You're in! {people} at {event} {verb} you, plus demo profiles. Want the list?"
     if count == 0 and others:
         who = "1 other person is" if others == 1 else f"{others} others are"
         return NO_STRONG_FIT.format(event=event, others=who)
     if count == 0:
         return FIRST_AT_EVENT.format(event=event) + (DEMO_OFFER if demo else "")
     if count == 1:
-        ask = "Want your top 3?" if demo else "Want your match?"
+        ask = "Want the list?" if demo else "Want your match?"
         return f"You're in! 1 person at {event} matches you. {ask}"
-    if demo:
-        return f"You're in! {count} people at {event} match you. Want your top 3?"
-    top = "your top 3" if count >= 3 else f"your top {count}"
-    return f"You're in! {count} people at {event} match you. Want {top}?"
+    return f"You're in! {count} people at {event} match you. Want the list?"
 
 
 NO_WORDS = {"no", "n", "nope", "nah", "keep", "keepit", "nokeepit", "notquite"}
@@ -407,32 +405,43 @@ async def _lineup(store: Store, me: dict[str, Any]) -> tuple[list[dict[str, Any]
 
 
 async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
-    """Their current top 3, or however many exist.
+    """Their match list: every real person who fits, best fit first, then a
+    "Bots for demo" section with the best few demo profiles.
 
-    Real matches first. If there are none, the real people at the event who
-    don't clear the bar, so nobody is told they're alone when they aren't.
-    Demo bots fill any empty slots."""
+    If no real person clears the bar, the real people at the event who don't,
+    so nobody is told they're alone when they aren't. With no real people at
+    all, the demo profiles alone, clearly marked."""
     event = me.get("event_label") or "your event"
     ranked, weak = await _lineup(store, me)
-    strong = real(ranked)
-    bots = [m for m in ranked if m.get("match_everyone")]
-    top = (strong + ([] if strong else weak) + bots)[:3]
-    if not top:
+    is_demo = lambda m: m.get("match_everyone") or is_bot_phone(m.get("phone"))  # noqa: E731
+    strong_people = [m for m in ranked if not is_demo(m)]
+    people = strong_people or [m for m in weak if not is_demo(m)]
+    demos = [m for m in ranked if is_demo(m)][:DEMO_SHOWN]  # demo attendees, then bots
+    if not people and not demos:
         return STILL_WAITING.format(event=event)
-    if me.get("step") == "waiting" and strong:
+    if me.get("step") == "waiting" and strong_people:
         await store.upsert_person({"phone": me["phone"], "step": "ready"})
-    lines = await llm.why_lines(me, top)
-    if not real(top):
-        out = [DEMO_HEADER.format(event=event, n=len(top))]
-    elif not strong:
+    listed = people[:MAX_LISTED]
+    lines = await llm.why_lines(me, listed + demos)
+    whys, demo_whys = lines[: len(listed)], lines[len(listed):]
+
+    if not listed:
+        out = [DEMO_HEADER.format(event=event, n=len(demos))]
+        out += [f"{i}. {describe(m)}: {why}" for i, (m, why) in enumerate(zip(demos, demo_whys), start=1)]
+        out.append(DEMO_NOTE.format(event=event))
+        return "\n".join(out)
+
+    if not strong_people:
         out = [WEAK_HEADER.format(event=event)]
     else:
-        out = [f"Your top {len(top)} at {event}:" if len(top) > 1 else f"Your match at {event}:"]
-    for i, (m, why) in enumerate(zip(top, lines), start=1):
-        out.append(f"{i}. {describe(m)}: {why}")
-    # Demo profiles can't be met: only explain meeting when a real person is listed.
-    has_person = any(not is_bot_phone(m.get("phone")) for m in top)
-    out.append(HOW_TO_MEET.format(event=event) if has_person else DEMO_NOTE.format(event=event))
+        out = [f"Your matches at {event}, best fit first:" if len(listed) > 1 else f"Your match at {event}:"]
+    out += [f"{i}. {describe(m)}: {why}" for i, (m, why) in enumerate(zip(listed, whys), start=1)]
+    if len(people) > len(listed):
+        out.append(f"+{len(people) - len(listed)} more at {event}.")
+    out.append(HOW_TO_MEET.format(event=event))
+    if demos:
+        out.append(BOTS_HEADER)
+        out += [f"- {describe(m)}: {why}" for m, why in zip(demos, demo_whys)]
     return "\n".join(out)
 
 

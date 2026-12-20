@@ -1,6 +1,6 @@
 # Problems we hit building Kinnect, and how we fixed them
 
-A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees) v5 (an easier first step, how to meet matches) and v6 (tester closer to the top, step counter).
+A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees), v5 (an easier first step, how to meet matches), v6 (tester closer to the top, step counter) and v7 (every match listed, then "Bots for demo").
 
 ---
 
@@ -303,6 +303,16 @@ The loader script is still there for other CSVs.
 **Cause.** Ranking put the match-everyone bots last, but treated the +1-555 demo attendees like people and sorted them by score. They scored higher because their hand-written profiles fit well.
 
 **Fix.** `rank` in `app/matching.py` orders real people first, then demo attendees, then demo bots, with score deciding within each group. The reason prompt also now avoids "They both…", which showed up in the same run.
+
+---
+
+## 27. Only the top 3 were shown (v7)
+
+**Problem.** With more than 3 real people matching, MATCHES still showed only 3, and demo profiles filled the same numbered list, so it was hard to tell who was real.
+
+**Cause.** The list was built as a "top 3": real people first, then demo profiles to fill the empty slots.
+
+**Fix.** `_top_three` in `app/brain.py` now lists every real person who fits, best fit first (up to 25, then "+N more at <event>."), then "How to meet", then a separate **"Bots for demo:"** section with up to 3 demo profiles. "Want your top 3?" became "Want the list?". With no real people, the demo-only list is unchanged.
 
 ---
 

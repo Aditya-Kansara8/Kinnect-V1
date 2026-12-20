@@ -61,7 +61,7 @@ def test_online_testers_see_demo_attendees_at_the_event(client):
         "role": "investor", "tags": ["climate", "fintech", "ai"], "wants_roles": ["founder"], "match_everyone": False,
     }
     last = onboard(client, "web-online-v5", "Merry Shipmas", "founder building climate software")
-    assert last[-1] == "You're in! 1 demo profile fits you at Merry Shipmas, and real people will show up as they join. Want your match?"
+    assert last[-1] == "You're in! 1 demo profile fits you at Merry Shipmas, and real people will show up as they join. Want to see them?"
     top = web(client, "web-online-v5", "yes")
     assert "Bot 13, Climate VC partner at Briefcase AI (demo)" in top
     assert top.splitlines()[-1].startswith("These are demo profiles")  # no "How to meet" for demos
@@ -99,10 +99,10 @@ def test_tester_sits_right_under_the_hero(client):
 def test_mixed_real_and_demo_counts_only_people():
     from app.brain import you_are_in
 
-    assert you_are_in(3, "X", demo_people=1) == "You're in! 2 people at X match you, plus demo profiles. Want your top 3?"
-    assert you_are_in(2, "X", demo_people=1) == "You're in! 1 person at X matches you, plus demo profiles. Want your top 2?"
+    assert you_are_in(3, "X", demo_people=1) == "You're in! 2 people at X match you, plus demo profiles. Want the list?"
+    assert you_are_in(2, "X", demo_people=1) == "You're in! 1 person at X matches you, plus demo profiles. Want the list?"
     assert you_are_in(4, "X", demo_people=4) == (
-        "You're in! 4 demo profiles fit you at X, and real people will show up as they join. Want your top 3?"
+        "You're in! 4 demo profiles fit you at X, and real people will show up as they join. Want to see them?"
     )
 
 

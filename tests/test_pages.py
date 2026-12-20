@@ -20,7 +20,7 @@ def test_landing_page_sections(client):
         "Works in the app you already use",
         "iMessage", "Android Messages", "Any SMS app",
         "No app to download. No signup.",
-        "How it works", "Answer six quick questions", "Get your top 3",
+        "How it works", "Answer six quick questions", "Get your list",
         "1. Priya, ML Engineer at Ledgerly:</b> you both work on RAG and play chess",
         "<kbd>MATCHES</kbd>", "<kbd>RESET</kbd>", "<kbd>START</kbd>",
         "Your number is never shared, and Kinnect never texts anyone for you.",

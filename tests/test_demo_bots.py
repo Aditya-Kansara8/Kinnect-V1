@@ -4,6 +4,7 @@ import asyncio
 
 from fastapi.testclient import TestClient
 
+from app import brain
 from app.bots import is_bot_phone
 from app.demo_bots import DEMO_BOTS, seed_demo_bots
 from tests.test_app import FakeLLM, PROFILES, VECTORS, client, text_in, web  # noqa: F401 (fixture)
@@ -96,13 +97,16 @@ def test_real_people_come_first_and_bots_fill_the_rest(client):
     seed(client)
     finish(client, "+14155550301", "climate vc partner", name="Priya Shah", company="Fund X")
     finish(client, "+14155550302", "founder building climate software", name="Grace", company="Tabletalk")
-    # Count is real people only; bots make the list up to 3.
-    assert last(client, "+14155550302") == "You're in! 1 person at lu.ma/brunch matches you. Want your top 3?"
+    # Count is real people only; demo profiles get their own section after them.
+    assert last(client, "+14155550302") == "You're in! 1 person at lu.ma/brunch matches you. Want the list?"
     text_in(client, "+14155550302", "yes")
     lines = last(client, "+14155550302").splitlines()
-    assert lines[0] == "Your top 3 at lu.ma/brunch:"
+    assert lines[0] == "Your match at lu.ma/brunch:"
     assert lines[1].startswith("1. Priya, Climate vc partner at Fund X:")
-    assert "(demo)" in lines[2] and "(demo)" in lines[3]
+    assert lines[2] == brain.HOW_TO_MEET.format(event="lu.ma/brunch")
+    assert lines[3] == brain.BOTS_HEADER
+    assert all(line.startswith("- ") and "(demo)" in line for line in lines[4:])
+    assert lines[4:]
 
 
 def test_bots_are_never_texted_or_notified(client):
@@ -129,3 +133,31 @@ def test_schema_inserts_the_same_bots():
     for b in DEMO_BOTS:
         assert f"('{b['phone']}', '{b['name']}', '{b['title']}', '{b['company']}'" in sql
     assert "match_everyone = true" in sql
+
+
+def test_more_than_three_people_are_all_listed_then_bots_for_demo(client):
+    seed(client)
+    for i, title in enumerate(["climate vc partner", "angel investor", "ml engineer at a startup", "climate vc partner"]):
+        finish(client, f"+1415555060{i}", title, name=f"P{i}", company=f"Co{i}")
+    finish(client, "+14155550699", "founder building climate software", name="Grace", company="Tabletalk")
+    assert last(client, "+14155550699") == "You're in! 4 people at lu.ma/brunch match you. Want the list?"
+    text_in(client, "+14155550699", "list")
+    lines = last(client, "+14155550699").splitlines()
+    assert lines[0] == "Your matches at lu.ma/brunch, best fit first:"
+    assert [line[:3] for line in lines[1:5]] == ["1. ", "2. ", "3. ", "4. "]
+    assert not any("(demo)" in line for line in lines[1:5])  # every real person before any bot
+    assert lines[5] == brain.HOW_TO_MEET.format(event="lu.ma/brunch")
+    assert lines[6] == brain.BOTS_HEADER
+    assert lines[7:] and all(line.startswith("- ") and "(demo)" in line for line in lines[7:])
+    assert len(lines[7:]) <= brain.DEMO_SHOWN
+
+
+def test_long_lists_are_capped_with_a_count(client, monkeypatch):
+    monkeypatch.setattr(brain, "MAX_LISTED", 2)
+    for i in range(4):
+        finish(client, f"+1415555070{i}", "climate vc partner", name=f"P{i}")
+    finish(client, "+14155550799", "founder building climate software", name="Grace")
+    text_in(client, "+14155550799", "yes")
+    lines = last(client, "+14155550799").splitlines()
+    assert lines[1].startswith("1. ") and lines[2].startswith("2. ")
+    assert lines[3] == "+2 more at lu.ma/brunch."
