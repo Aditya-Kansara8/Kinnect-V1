@@ -99,4 +99,4 @@ def test_demo_draws_match_lists_as_cards(client):
 def test_nav_links_the_organizer_view(client):
     html = client.get("/").text
     nav = html[html.index('<nav aria-label="Main">'):html.index("</nav>")]
-    assert 'href="/organizer"' in nav and "For organizers" in nav
+    assert 'href="/organizer"' in nav and "Organizer view" in nav
