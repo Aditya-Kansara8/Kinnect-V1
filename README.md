@@ -172,6 +172,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 34 | Live, most "Open with" lines were plain fallbacks: Qwen answered only the first of several matches | Matches numbered with a count; one more call for any it skips; replies parsed more leniently | v8 |
 | 33 | Fallback reason said "you want to meet founderss" | Plural built from the singular | v8 |
 | 32 | Dashboard: mic button shown with no voice support, confirmations vanished on refresh | `[hidden]` always hides; results shown in a notice above the list | v8 |
 | 31 | Secret dashboard links, notes and LinkedIn links would show in the public `/api/turns` log | Logged as `[dashboard link]`, `MET [note]`, `[linkedin]` | v8 |

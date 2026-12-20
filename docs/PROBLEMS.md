@@ -364,6 +364,16 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 34. Nebius wrote lines for only the first match (v8)
+
+**Problem.** The first live run after v8 deployed showed the model's call succeeding, but every reason and "Open with" line was the plain fallback. After the parser was relaxed, the first match got real lines ("Hey, fellow RAG and chess enthusiast—any good games lately?") and the rest still fell back: Qwen often returned fewer items than matches.
+
+**Cause.** The reply was only accepted if it had exactly one valid item per match, so one short reply threw all of it away. Nothing tied an item to its match.
+
+**Fix.** Each match is sent with a number `n` and the request has a `count`; the prompt asks for exactly `count` items with the same `n`. Items are matched by `n` (or position), each one is used if it has both lines, and any skipped matches get one more call before falling back. Whole-reply JSON, bare lists and fenced JSON are accepted, and a fallback logs the reply's keys and counts (never its text). While making this change, a reply with nothing usable briefly crashed the list instead of falling back; a test caught it and it was fixed minutes later. The next live run had Nebius lines for every match.
+
+---
+
 ## Still open
 
 - **iMessage voice memo format.** Not yet seen live. If Linq delivers `.caf` audio, Whisper may refuse it and the memo would need converting (for example with ffmpeg) first. Until then, the reply asks them to type it.
