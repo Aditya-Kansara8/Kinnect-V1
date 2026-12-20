@@ -269,6 +269,18 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 24. Demo profiles were counted and described as people (v6)
+
+**Problem.** A full live run of the browser tester replied "You're in! 12 people at Merry Shipmas match you", and the top 3 ended with "How to meet: … look for them by name". All 12, and all 3 shown, were demo attendees (+1-555 profiles), who can't be met.
+
+**Fix.**
+- **Counting:** "people" now counts only real people. All-demo results say "You're in! 12 demo profiles fit you at Merry Shipmas, and real people will show up as they join." Mixed results say "2 people … match you, plus demo profiles".
+- **The meeting note:** "How to meet" is only added when the list includes at least one real person. Otherwise the demo note is used.
+
+**Also checked.** `tests/test_parity.py` sends eight scripted conversations through both `/incoming` (texting) and `/api/brain` (browser) and requires identical replies. The flows cover the full flow, "not sure" with YES and NO, typos, the Luma link, "Did you mean", RESET halfway and early MATCHES. A live run against the deployed site matched too, with the Nebius model and timing in every model-built reply (about 1 second).
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

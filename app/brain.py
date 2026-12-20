@@ -104,9 +104,21 @@ class Result:
     latency_ms: int | None = None
 
 
-def you_are_in(count: int, event: str, demo: bool = False, others: int = 0) -> str:
-    """`count` is real people who match. `others`: real people at the event who
-    don't clear the bar. `demo`: demo bots are around to show examples."""
+def you_are_in(count: int, event: str, demo: bool = False, others: int = 0, demo_people: int = 0) -> str:
+    """`count` is everyone who matches except the match-everyone bots; `demo_people`
+    of them are demo profiles (+1-555), which aren't counted as people.
+    `others`: real people at the event who don't clear the bar.
+    `demo`: match-everyone bots are around to show examples."""
+    humans = count - demo_people
+    if count and not humans:
+        top = "your top 3" if count >= 3 or demo else ("your match" if count == 1 else f"your top {count}")
+        what = "1 demo profile fits" if count == 1 else f"{count} demo profiles fit"
+        return f"You're in! {what} you at {event}, and real people will show up as they join. Want {top}?"
+    if humans and demo_people:
+        ask = "Want your top 3?" if count >= 3 or demo else f"Want your top {count}?"  # count >= 2 here
+        people = "1 person" if humans == 1 else f"{humans} people"
+        verb = "matches" if humans == 1 else "match"
+        return f"You're in! {people} at {event} {verb} you, plus demo profiles. {ask}"
     if count == 0 and others:
         who = "1 other person is" if others == 1 else f"{others} others are"
         return NO_STRONG_FIT.format(event=event, others=who)
@@ -285,6 +297,7 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
         reply = you_are_in(
             len(matches), me.get("event_label") or "your event",
             demo=len(ranked) > len(matches), others=0 if matches else len(weak),
+            demo_people=sum(is_bot_phone(m.get("phone")) for m in matches),
         )
 
         async def followup(deliver: Deliver) -> None:
@@ -412,7 +425,9 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
         out = [f"Your top {len(top)} at {event}:" if len(top) > 1 else f"Your match at {event}:"]
     for i, (m, why) in enumerate(zip(top, lines), start=1):
         out.append(f"{i}. {describe(m)}: {why}")
-    out.append(HOW_TO_MEET.format(event=event) if real(top) else DEMO_NOTE.format(event=event))
+    # Demo profiles can't be met: only explain meeting when a real person is listed.
+    has_person = any(not is_bot_phone(m.get("phone")) for m in top)
+    out.append(HOW_TO_MEET.format(event=event) if has_person else DEMO_NOTE.format(event=event))
     return "\n".join(out)
 
 
