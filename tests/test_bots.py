@@ -69,7 +69,9 @@ def test_bots_match_real_texters_but_are_never_texted(client, tmp_path, monkeypa
     assert client.sent[-1][1].splitlines() == [
         brain.DEMO_HEADER.format(event="Merry Shipmas", n=2),
         "1. Bot 1, Angel investor at Fund X (demo): why-investor",
+        '   Open with: "open-investor"',
         "2. Bot 3, ML engineer at Lab Z (demo): why-ml engineer",
+        '   Open with: "open-ml engineer"',
         brain.DEMO_NOTE.format(event="Merry Shipmas"),
     ]
     assert all(not is_bot_phone(to) for to, _ in client.sent)

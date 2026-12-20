@@ -367,6 +367,7 @@
             <div class="msg me">yes</div>
             <div class="msg them match">Your matches at Merry Shipmas, best fit first:
 <b>1. Priya, ML Engineer at Ledgerly:</b> you both work on RAG and play chess
+   Open with: "Which retriever are you using for RAG?"
 <b>2. Daniel, Founder at Tabletalk:</b> you're both building voice agents
 <b>3. Mei, Product Designer at Freelance:</b> you both care about DX
 <b>+3 more, then demo profiles under "Bots for demo"</b></div>
@@ -498,7 +499,7 @@
       });
       const data = await r.json();
       hideTyping();
-      bubble(r.ok ? data.reply : "Something went wrong. Try again.", "out");
+      bubble(r.ok ? data.reply : (r.status === 429 && data.detail) || "Something went wrong. Try again.", "out");
       if (r.ok && data.model) NebiusModelBadge(data.model, data.latency_ms);
       showChips(r.ok ? data.suggestions : []);
       showProgress(r.ok ? data.progress : null);

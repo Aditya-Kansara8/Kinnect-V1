@@ -40,6 +40,10 @@ class FakeLLM:
     async def why_lines(self, me, matches):
         return [f"why-{m['role']}" for m in matches]
 
+    async def match_copy(self, me, matches):
+        self.copy_calls = getattr(self, "copy_calls", 0) + len(matches)
+        return [(f"why-{m['role']}", f"open-{m['role']}") for m in matches]
+
 
 @pytest.fixture
 def client(monkeypatch):
@@ -48,6 +52,7 @@ def client(monkeypatch):
     monkeypatch.setenv("LINQ_NUMBER", "+15555550123")
     # Tests start without the demo bots; tests/test_demo_bots.py seeds them itself.
     monkeypatch.setenv("DEMO_BOTS", "0")
+    monkeypatch.setenv("BRAIN_RATE_LIMIT", "100000")  # tests send many messages; tests/test_v8.py checks the limit
     monkeypatch.setenv("LINQ_WEBHOOK_SECRET", SECRET)
     sent = []
 
@@ -163,7 +168,9 @@ def test_matching_counts_and_top_three(client):
     assert top.splitlines() == [
         "Your matches at lu.ma/demo, best fit first:",
         "1. Priya, Climate vc partner at Ledgerly: why-investor",
+        '   Open with: "open-investor"',
         "2. Ravi, Ml engineer at a startup at Lab Z: why-ml engineer",
+        '   Open with: "open-ml engineer"',
         brain.HOW_TO_MEET.format(event="lu.ma/demo"),
     ]
     assert "web-" not in top and "Shah" not in top

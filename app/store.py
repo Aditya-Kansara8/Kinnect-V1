@@ -40,6 +40,8 @@ class Store(Protocol):
     async def increment_visits(self) -> int: ...
     async def known_events(self) -> list[dict[str, Any]]: ...
     async def count_texters(self) -> int: ...
+    async def get_match_copy(self, person_id: str) -> dict[str, dict[str, Any]]: ...
+    async def save_match_copy(self, rows: list[dict[str, Any]]) -> None: ...
 
 
 class MemoryStore:
@@ -49,6 +51,8 @@ class MemoryStore:
         self.notifications: list[dict[str, Any]] = []
         self.turns: list[dict[str, Any]] = []
         self.visits = 0
+        # Saved "why" and "Open with" lines: (person_id, matched_person_id) -> row.
+        self.match_copy: dict[tuple[str, str], dict[str, Any]] = {}
         self._lock = asyncio.Lock()
 
     async def get_person(self, phone: str) -> dict[str, Any] | None:
@@ -111,6 +115,13 @@ class MemoryStore:
             t["phone"] for t in self.turns
             if t["source"] == "sms" and t["direction"] == "in" and not is_bot_phone(t["phone"])
         })
+
+    async def get_match_copy(self, person_id: str) -> dict[str, dict[str, Any]]:
+        return {k[1]: dict(v) for k, v in self.match_copy.items() if k[0] == person_id}
+
+    async def save_match_copy(self, rows: list[dict[str, Any]]) -> None:
+        for r in rows:
+            self.match_copy[(r["person_id"], r["matched_person_id"])] = dict(r)
 
     async def known_events(self) -> list[dict[str, Any]]:
         """Same rows as the SQL function known_events in supabase/schema.sql."""
@@ -226,3 +237,23 @@ class SupabaseStore:
         r = await self.client.post(f"{self.rest}/rpc/count_texters", json={}, headers=self.headers)
         r.raise_for_status()
         return int(r.json())
+
+    async def get_match_copy(self, person_id: str) -> dict[str, dict[str, Any]]:
+        r = await self.client.get(
+            f"{self.rest}/match_copy",
+            params={"person_id": f"eq.{person_id}", "select": "matched_person_id,why,opener,sig"},
+            headers=self.headers,
+        )
+        r.raise_for_status()
+        return {row["matched_person_id"]: row for row in r.json()}
+
+    async def save_match_copy(self, rows: list[dict[str, Any]]) -> None:
+        if not rows:
+            return
+        r = await self.client.post(
+            f"{self.rest}/match_copy",
+            params={"on_conflict": "person_id,matched_person_id"},
+            json=[{**row, "updated_at": _now()} for row in rows],
+            headers={**self.headers, "Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+        r.raise_for_status()

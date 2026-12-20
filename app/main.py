@@ -22,6 +22,7 @@ from .event_match import FEATURED_EVENT
 from .config import load_settings
 from .demo_bots import demo_bots_enabled, seed_demo_bots
 from .llm import LLM
+from .ratelimit import RateLimiter
 from .redact import redact_turn
 from .store import MemoryStore, Store, SupabaseStore
 
@@ -33,6 +34,20 @@ QR_PAGE = (Path(__file__).parent / "qr.html").read_text(encoding="utf-8")
 # Static QR for sms:+14152945508?&body=START (regenerate with scripts/make_qr.py).
 QR_SVG = (Path(__file__).parent / "static" / "qr-start.svg").read_text(encoding="utf-8")
 WEB_ID_RE = re.compile(r"^web-[A-Za-z0-9-]{6,64}$")
+SLOW_DOWN = "You're sending messages very fast. Give it a minute and try again."
+
+
+def _env_int(name: str, default: int) -> int:
+    import os
+
+    try:
+        return int(os.getenv(name, "") or default)
+    except ValueError:
+        return default
+
+
+def visitor(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 
 @asynccontextmanager
@@ -50,6 +65,8 @@ async def lifespan(app: FastAPI):
     app.state.store = store
     app.state.llm = LLM(settings)
     app.state.seen_events = OrderedDict()
+    # Browser-tester messages per visitor per minute (each can call a paid model).
+    app.state.brain_limit = RateLimiter(_env_int("BRAIN_RATE_LIMIT", 30))
     if demo_bots_enabled():
         try:
             await seed_demo_bots(store, app.state.llm)
@@ -111,6 +128,8 @@ async def _run_followup(app: FastAPI, followup) -> None:
 
 @app.post("/api/brain", response_model=BrainOut)
 async def brain(body: BrainIn, request: Request, background: BackgroundTasks) -> BrainOut:
+    if not request.app.state.brain_limit.allow(visitor(request)):
+        raise HTTPException(status_code=429, detail=SLOW_DOWN)
     session = body.phone if WEB_ID_RE.match(body.phone) else "web-tester"
     result = await handle_message(request.app.state.store, request.app.state.llm, session, body.text, "web")
     if result.followup:

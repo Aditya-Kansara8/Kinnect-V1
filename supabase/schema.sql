@@ -274,3 +274,21 @@ on conflict (phone) do update set
   tags = case when cardinality(public.people.tags) > 0 then public.people.tags else excluded.tags end,
   wants_roles = case when cardinality(public.people.wants_roles) > 0 then public.people.wants_roles else excluded.wants_roles end,
   profile_text = coalesce(public.people.profile_text, excluded.profile_text);
+
+-- Saved match lines (v8) ------------------------------------------------------
+-- The "why" and "Open with" lines the model wrote for one person about another,
+-- so a repeat MATCHES doesn't call the model again. sig changes when either
+-- profile changes, and the lines are rewritten then. Only a cache: the app
+-- works without this table.
+create table if not exists public.match_copy (
+  person_id          uuid not null references public.people (id) on delete cascade,
+  matched_person_id  uuid not null references public.people (id) on delete cascade,
+  why                text not null,
+  opener             text not null,
+  sig                text not null,
+  updated_at         timestamptz not null default now(),
+  primary key (person_id, matched_person_id)
+);
+alter table public.match_copy enable row level security;
+revoke all on public.match_copy from anon, authenticated;
+grant all on public.match_copy to service_role;

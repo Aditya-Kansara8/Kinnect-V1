@@ -23,6 +23,8 @@ rebuilt. They stay matchable meanwhile. A legacy "role" step jumps to "name".
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import re
 from dataclasses import dataclass
@@ -69,11 +71,12 @@ WEAK_HEADER = "No strong fit at {event} yet, but here's who's there:"
 DEMO_HEADER = "No one at {event} yet, so here are {n} demo matches to show how it works:"
 # How you actually meet them: shown under every match list.
 HOW_TO_MEET = (
-    "How to meet: they're at {event} too. Find them in the room by name and open with what you share, "
+    "How to meet: they're at {event} too. Find them in the room by name and use your \"Open with\" line, "
     "no awkward small talk. Kinnect never shares numbers, so this happens in person."
 )
 DEMO_NOTE = "These are demo profiles to show how it works. Real people at {event} will show up here as they join."
 BOTS_HEADER = "Bots for demo:"
+OPEN_WITH = '   Open with: "{opener}"'
 MAX_LISTED = 25  # real people in one list; the rest are counted
 DEMO_SHOWN = 3  # demo profiles shown under "Bots for demo"
 NOT_DONE = "Almost there. {question}"
@@ -425,12 +428,19 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
     if me.get("step") == "waiting" and strong_people:
         await store.upsert_person({"phone": me["phone"], "step": "ready"})
     listed = people[:MAX_LISTED]
-    lines = await llm.why_lines(me, listed + demos)
-    whys, demo_whys = lines[: len(listed)], lines[len(listed):]
+    copy = await _match_copy(store, llm, me, listed + demos)
+    mine, demo_copy = copy[: len(listed)], copy[len(listed):]
+
+    def entries(group, texts, numbered=True):
+        out = []
+        for i, (m, (why, opener)) in enumerate(zip(group, texts), start=1):
+            out.append(f"{i}. {describe(m)}: {why}" if numbered else f"- {describe(m)}: {why}")
+            out.append(OPEN_WITH.format(opener=opener))
+        return out
 
     if not listed:
         out = [DEMO_HEADER.format(event=event, n=len(demos))]
-        out += [f"{i}. {describe(m)}: {why}" for i, (m, why) in enumerate(zip(demos, demo_whys), start=1)]
+        out += entries(demos, demo_copy)
         out.append(DEMO_NOTE.format(event=event))
         return "\n".join(out)
 
@@ -438,14 +448,59 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
         out = [WEAK_HEADER.format(event=event)]
     else:
         out = [f"Your matches at {event}, best fit first:" if len(listed) > 1 else f"Your match at {event}:"]
-    out += [f"{i}. {describe(m)}: {why}" for i, (m, why) in enumerate(zip(listed, whys), start=1)]
+    out += entries(listed, mine)
     if len(people) > len(listed):
         out.append(f"+{len(people) - len(listed)} more at {event}.")
     out.append(HOW_TO_MEET.format(event=event))
     if demos:
         out.append(BOTS_HEADER)
-        out += [f"- {describe(m)}: {why}" for m, why in zip(demos, demo_whys)]
+        out += entries(demos, demo_copy, numbered=False)
     return "\n".join(out)
+
+
+def _copy_sig(me: dict[str, Any], other: dict[str, Any]) -> str:
+    """Changes whenever either profile changes, so saved lines are rewritten then."""
+    def fields(p: dict[str, Any]) -> list[Any]:
+        return [p.get("role"), sorted(p.get("tags") or []), sorted(p.get("wants_roles") or []),
+                p.get("title"), p.get("company")]
+    return hashlib.sha256(json.dumps([fields(me), fields(other)]).encode()).hexdigest()[:16]
+
+
+async def _match_copy(
+    store: Store, llm: LLM, me: dict[str, Any], people: list[dict[str, Any]]
+) -> list[tuple[str, str]]:
+    """(why, opener) for each person. Lines the model already wrote for this pair
+    are reused, so a repeat MATCHES is instant; only new or changed pairs go to
+    the model. The saved lines are a cache: if storage fails, they're just rewritten."""
+    if not people:
+        return []
+    try:
+        saved = await store.get_match_copy(me["id"])
+    except Exception as exc:
+        log.warning("saved match lines unavailable: %s", type(exc).__name__)
+        saved = {}
+    sigs = [_copy_sig(me, p) for p in people]
+    out: list[tuple[str, str] | None] = [None] * len(people)
+    todo = []
+    for i, (p, sig) in enumerate(zip(people, sigs)):
+        row = saved.get(p.get("id"))
+        if row and row.get("sig") == sig and row.get("why") and row.get("opener"):
+            out[i] = (row["why"], row["opener"])
+        else:
+            todo.append(i)
+    if todo:
+        fresh = await llm.match_copy(me, [people[i] for i in todo])
+        rows = []
+        for i, item in zip(todo, fresh):
+            out[i] = (item[0], item[1])
+            if len(item) < 3 or item[2]:  # fallback lines (model unavailable) aren't saved
+                rows.append({"person_id": me["id"], "matched_person_id": people[i]["id"],
+                             "why": item[0], "opener": item[1], "sig": sigs[i]})
+        try:
+            await store.save_match_copy(rows)
+        except Exception as exc:
+            log.warning("could not save match lines: %s", type(exc).__name__)
+    return [o for o in out if o is not None]
 
 
 def _reason_fragment(line: str) -> str:

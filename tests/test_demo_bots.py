@@ -33,6 +33,11 @@ def last(client, phone):
     return [t for p, t in client.sent if p == phone][-1]
 
 
+def no_openers(text):
+    """The list without its "Open with" lines (checked in their own tests)."""
+    return "\n".join(line for line in text.splitlines() if not line.startswith("   Open with: "))
+
+
 def finish(client, phone, title, event="lu.ma/brunch", name="Sam", company="Acme"):
     for t in ("hi", event, name, title, company, "things", "people"):
         text_in(client, phone, t)
@@ -68,7 +73,7 @@ def test_first_timer_is_offered_demo_matches(client):
     assert client.app_state.store.people["+14155550101"]["step"] == "waiting"
 
     text_in(client, "+14155550101", "yes")
-    lines = last(client, "+14155550101").splitlines()
+    lines = no_openers(last(client, "+14155550101")).splitlines()
     assert lines[0] == "No one at Croissant Club yet, so here are 3 demo matches to show how it works:"
     assert lines[-1] == "These are demo profiles to show how it works. Real people at Croissant Club will show up here as they join."
     lines = lines[:-1]
@@ -100,7 +105,7 @@ def test_real_people_come_first_and_bots_fill_the_rest(client):
     # Count is real people only; demo profiles get their own section after them.
     assert last(client, "+14155550302") == "You're in! 1 person at lu.ma/brunch matches you. Want the list?"
     text_in(client, "+14155550302", "yes")
-    lines = last(client, "+14155550302").splitlines()
+    lines = no_openers(last(client, "+14155550302")).splitlines()
     assert lines[0] == "Your match at lu.ma/brunch:"
     assert lines[1].startswith("1. Priya, Climate vc partner at Fund X:")
     assert lines[2] == brain.HOW_TO_MEET.format(event="lu.ma/brunch")
@@ -142,7 +147,7 @@ def test_more_than_three_people_are_all_listed_then_bots_for_demo(client):
     finish(client, "+14155550699", "founder building climate software", name="Grace", company="Tabletalk")
     assert last(client, "+14155550699") == "You're in! 4 people at lu.ma/brunch match you. Want the list?"
     text_in(client, "+14155550699", "list")
-    lines = last(client, "+14155550699").splitlines()
+    lines = no_openers(last(client, "+14155550699")).splitlines()
     assert lines[0] == "Your matches at lu.ma/brunch, best fit first:"
     assert [line[:3] for line in lines[1:5]] == ["1. ", "2. ", "3. ", "4. "]
     assert not any("(demo)" in line for line in lines[1:5])  # every real person before any bot
@@ -158,6 +163,6 @@ def test_long_lists_are_capped_with_a_count(client, monkeypatch):
         finish(client, f"+1415555070{i}", "climate vc partner", name=f"P{i}")
     finish(client, "+14155550799", "founder building climate software", name="Grace")
     text_in(client, "+14155550799", "yes")
-    lines = last(client, "+14155550799").splitlines()
+    lines = no_openers(last(client, "+14155550799")).splitlines()
     assert lines[1].startswith("1. ") and lines[2].startswith("2. ")
     assert lines[3] == "+2 more at lu.ma/brunch."
