@@ -29,6 +29,11 @@ def event_of(client, sid):
         "https://luma.com/9t2p2jjs?tk=BvGMW2",
         "lu.ma/9t2p2jjs",
         "going to luma.com/9t2p2jjs tonight",
+        # Anything with "Shipmas" in it is the same event, no question asked.
+        "Merry Shipmas NYC",
+        "Shipmas",
+        "Merry Shipmas party",
+        "merry shipmas 2026 sf",
     ],
 )
 def test_merry_shipmas_spellings_are_one_event(client, typed):
@@ -53,30 +58,33 @@ def test_typo_of_an_event_people_joined_merges(client):
 
 
 def test_unsure_asks_and_yes_joins(client):
+    onboard(client, "web-croiss01", "Croissant Club", "founder building climate software")
     sid = "web-unsure01"
     web(client, sid, "hi")
-    reply = web(client, sid, "Merry Shipmas NYC")
-    assert reply == DID_YOU_MEAN.format(suggested="Merry Shipmas", typed="Merry Shipmas NYC")
-    assert reply == 'Did you mean Merry Shipmas? Reply YES, or NO to keep "Merry Shipmas NYC".'
+    reply = web(client, sid, "Croissant Club NYC")
+    assert reply == DID_YOU_MEAN.format(suggested="Croissant Club", typed="Croissant Club NYC")
+    assert reply == 'Did you mean Croissant Club? Reply YES, or NO to keep "Croissant Club NYC".'
     assert event_of(client, sid)[2] == "event_confirm"
-    assert web(client, sid, "yes") == CONFIRMED.format(event="Merry Shipmas")
-    assert event_of(client, sid) == (SHIPMAS, "Merry Shipmas", "name")
+    assert web(client, sid, "yes") == CONFIRMED.format(event="Croissant Club")
+    assert event_of(client, sid) == ("name:croissantclub", "Croissant Club", "name")
     assert client.app_state.store.people[sid]["asking"] is None
 
 
 def test_unsure_no_keeps_what_they_typed(client):
+    onboard(client, "web-croiss01", "Croissant Club", "founder building climate software")
     sid = "web-unsure02"
     web(client, sid, "hi")
-    assert web(client, sid, "Shipmas").startswith("Did you mean Merry Shipmas?")
-    assert web(client, sid, "No") == KEPT.format(event="Shipmas")
-    assert event_of(client, sid) == ("name:shipmas", "Shipmas", "name")
+    assert web(client, sid, "Croissant").startswith("Did you mean Croissant Club?")
+    assert web(client, sid, "No") == KEPT.format(event="Croissant")
+    assert event_of(client, sid) == ("name:croissant", "Croissant", "name")
     assert client.app_state.store.people[sid]["asking"] is None
 
 
 def test_unsure_then_a_different_answer_starts_over(client):
+    onboard(client, "web-croiss01", "Croissant Club", "founder building climate software")
     sid = "web-unsure03"
     web(client, sid, "hi")
-    web(client, sid, "Merry Shipmas party")
+    assert web(client, sid, "Croissant Club party").startswith("Did you mean")
     assert web(client, sid, "lu.ma/demo-night") == ASK_NAME
     assert event_of(client, sid) == ("luma:demo-night", "lu.ma/demo-night", "name")
 
@@ -91,9 +99,10 @@ def test_unrelated_and_short_names_are_new_events(client):
 
 
 def test_reset_during_confirm_clears_it(client):
+    onboard(client, "web-croiss01", "Croissant Club", "founder building climate software")
     sid = "web-unsure04"
     web(client, sid, "hi")
-    web(client, sid, "Shipmas")
+    assert web(client, sid, "Croissant").startswith("Did you mean")
     web(client, sid, "RESET")
     row = client.app_state.store.people[sid]
     assert row["step"] == "event" and row["asking"] is None
