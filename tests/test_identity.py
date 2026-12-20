@@ -45,7 +45,7 @@ def test_earlier_signup_is_asked_then_profile_rebuilt(client):
 def test_earlier_signup_still_matches_and_shows_role_until_updated(client):
     store = client.app_state.store
     old_profile(store, "+14155550002", "investor", ["climate", "ai", "saas"], ["founder"])
-    for t in ("hi", "lu.ma/demo", "Grace Liu", "founder building climate software", "Tabletalk", "x", "y"):
+    for t in ("hi", "lu.ma/demo", "Grace Liu", "founder building climate software", "Tabletalk", "skip", "x", "y"):
         text_in(client, "+14155550003", t)
     assert last(client, "+14155550003") == "You're in! 1 person at lu.ma/demo matches you. Want your match?"
     text_in(client, "+14155550003", "yes")

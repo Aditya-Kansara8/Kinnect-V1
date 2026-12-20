@@ -6,7 +6,7 @@ from app import brain, linq
 from app.bots import is_bot_phone
 from app.config import Settings
 from scripts.load_bots import answers_for, bot_phone, load_bots, read_rows
-from tests.test_app import FakeLLM, PROFILES, client, text_in  # noqa: F401 (fixture)
+from tests.test_app import list_only, FakeLLM, PROFILES, client, text_in  # noqa: F401 (fixture)
 
 CSV = """name,role,company,interests,tech,hobbies,looking_for
 Alice Example,Angel investor,Fund X,climate,python,climbing,founders
@@ -61,12 +61,12 @@ def test_bots_match_real_texters_but_are_never_texted(client, tmp_path, monkeypa
     asyncio.run(load_bots(client.app_state.store, FakeLLM(), read_rows(p)))
 
     phone = "+14155550188"
-    for t in ("hi", "Merry Shipmas", "Sam", "founder building climate software", "Acme", "climate", "investors"):
+    for t in ("hi", "Merry Shipmas", "Sam", "founder building climate software", "Acme", "skip", "climate", "investors"):
         text_in(client, phone, t)
     # Investor bot (both-way fit) and ML engineer bot (one-way) match the real founder.
     assert client.sent[-1] == (phone, "You're in! 2 demo profiles fit you at Merry Shipmas, and real people will show up as they join. Want to see them?")
     text_in(client, phone, "MATCHES")
-    assert client.sent[-1][1].splitlines() == [
+    assert list_only(client.sent[-1][1]).splitlines() == [
         brain.DEMO_HEADER.format(event="Merry Shipmas", n=2),
         "1. Bot 1, Angel investor at Fund X (demo): why-investor",
         '   Open with: "open-investor"',

@@ -1,6 +1,6 @@
 # Kinnect
 
-Text Kinnect, answer four quick questions, and get everyone at your in-person event you should meet, best fit first, with what you already have in common so the first hello isn't awkward. Built for the Merry Shipmas Linq challenge.
+Text Kinnect, answer seven quick questions, and get everyone at your in-person event you should meet, best fit first, with what you already have in common so the first hello isn't awkward. Built for the Merry Shipmas Linq challenge.
 
 ## Conversation
 
@@ -10,15 +10,24 @@ Text Kinnect, answer four quick questions, and get everyone at your in-person ev
 | `event` | "Got it. What's your name?" (or "Did you mean <event>?", see Events) | `event_key`, `event_label`, `event_link` |
 | `name` | "Nice to meet you, <first name>! What's your current title?" | `name` |
 | `title` | "And which company are you at?" | `title` |
-| `company` | "Nice. What are you into? A few interests is perfect." | `company` (and `what_they_do` = "<title> at <company>") |
+| `company` | "Thanks! What's your LinkedIn link? It's only shared with a match if you say yes to their request. Reply SKIP to skip." | `company` (and `what_they_do` = "<title> at <company>") |
+| `linkedin` | "Nice. What are you into? A few interests is perfect." | `linkedin` (normalised to `https://www.linkedin.com/in/<name>`, or null on SKIP) |
 | `interests` | "Last one: who do you want to meet tonight?" | `interests_raw` |
 | `wants` | "You're in! X people at <event> match you. Want the list?" | `wants_raw`, then the profile |
-| `ready` | On YES or MATCHES: every real person who fits, best fit first (up to 25, then "+N more"), one line each on why; then "Bots for demo:" with up to 3 demo profiles | — |
+| `ready` | On YES or MATCHES: every real person who fits, best fit first (up to 25, then "+N more"), each with a reason and an "Open with" line; then "Bots for demo:" with up to 3 demo profiles; then how to follow up and their private dashboard link | — |
 | `waiting` | Nobody fit when they finished: "You're one of the first at <event>! I'll text you as soon as someone who fits joins." | — |
 
 In match lists and "New match" texts, people are shown by first name, title and company, e.g. "1. Priya, ML Engineer at Ledgerly: <reason>". Phone numbers are never shown, and names are logged as `[name]` in `/api/turns`. People who signed up before names existed are shown by role. The next time they text, they're asked for name, title and company (tracked in `people.asking`), and their profile is then rebuilt. They stay matchable meanwhile. Demo bots show as "Bot N, <title> at <company> (demo)".
 
-`RESET` starts over at any point. `MATCHES` re-sends the current list at any time after finishing. The first message never contains a link: a link in a first text raises the risk of the line being flagged.
+`RESET` starts over at any point. `MATCHES` re-sends the current list at any time after finishing. After finishing, these also work, by text, in the browser tester and in the dashboard chat:
+
+| Text | What happens |
+|---|---|
+| `MET 1: we talked about evals` (or `MET Priya - coffee`) | Saves a private note on that person, with a two-sentence summary and a LinkedIn note under 300 characters, ready to paste. |
+| `LINKEDIN 1` (or `LINKEDIN Priya`) | Asks them for their LinkedIn. They get a text and reply YES or NO (or send their link if they skipped it). Only on YES does it reach you. Once per pair, 5 asks an hour. Demo profiles can't be asked. |
+| `LINKEDIN linkedin.com/in/you` | Saves or changes your own LinkedIn. |
+| `DASHBOARD` | Sends your private dashboard link again. |
+| an iMessage voice memo | Transcribed with Whisper and handled as if typed. If it can't be transcribed, Kinnect asks you to type it. | The first message never contains a link: a link in a first text raises the risk of the line being flagged.
 
 **Events.** A Luma link (`lu.ma/x` or `luma.com/x`, with or without `?tk=`) becomes `luma:x`. Another link becomes `url:host/path`, and a typed name becomes `name:` plus its lowercased letters and digits, so "Merry Shipmas" and "MerryShipmas" are the same event. People only match when their keys are equal, so different spellings are clubbed into one key before saving:
 
@@ -68,13 +77,29 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 
 - **Model:** `Qwen/Qwen3-30B-A3B-Instruct-2507` (set by `NEBIUS_MODEL_ID`; that's also the default).
 - **Endpoint:** `https://api.tokenfactory.nebius.com/v1`, the global URL.
-- **Where it's called:** `app/llm.py`. `LLM.__init__` creates the Nebius `AsyncOpenAI` client (`chat_client`), and `LLM._json` sends every chat completion through it. Two calls use it:
+- **Where it's called:** `app/llm.py`. `LLM.__init__` creates the Nebius `AsyncOpenAI` client (`chat_client`), and `LLM._json` sends every chat completion through it. These calls use it:
   - `extract_profile`: one call per signup that turns the answers into role, tags and who they want to meet;
-  - `why_lines`: the one-line "why you should meet" reasons in match lists and in heads-up texts.
+  - `match_copy`: the reason and the "Open with" line for every match in a list, in one call (saved per pair, so a repeat list makes no call);
+  - `why_lines`: the reason in heads-up texts;
+  - `memo`: the two-sentence summary and LinkedIn note for "I met them" notes.
+- **Voice:** speech-to-text isn't offered by Token Factory, so `LLM.transcribe` uses Whisper on the `LLM_*` provider. The transcript then goes to Nebius like a typed note.
 - **Embeddings** stay on the `LLM_*` provider (`LLM.embed`). Without `LLM_API_KEY` there's no vector similarity, and matching uses role fit and tags.
 - **Timing:** each call is timed in `LLM._json` and collected per message by `track_model_calls()`. `POST /api/brain` returns `model` and `latency_ms` (total for that reply). The browser demo shows them under the reply as a NebiusModelBadge: "Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in 812 ms". Texted replies log the same line. Replies that needed no model call (most questions) have no badge.
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
+
+## What's new in v8
+
+Ideas brought over from the older Supabase-hackathon Kinnect, adapted so texting stays the front door.
+
+- **"Open with" line for every match:** a ready-to-say first sentence under each reason, e.g. `Open with: "Which retriever are you using for RAG?"`. Nebius writes the reason and the opener in one call.
+- **Saved match lines:** reasons and openers are saved per pair (`match_copy`) and reused until either profile changes, so a repeat MATCHES is instant and doesn't spend credits.
+- **Request limits:** the browser tester allows 30 messages a minute per visitor, and the dashboard 60 calls a minute, so nobody can drain the model credits.
+- **LinkedIn question (optional):** question 5 of 7. SKIP works. Nobody sees it unless they approve a request.
+- **Private dashboard** at `/me/<token>`, reached only from the link Kinnect texts after your list. Your people, best fit first, with reasons and openers; "I met them" with a typed or recorded voice note; "Ask for LinkedIn"; requests waiting on you (Share / No thanks); and "People I met" with summaries and LinkedIn notes to copy. The same chat sits on the right (a button on phones), so texting is never out of sight.
+- **LinkedIn only with consent:** a request texts the other person, who replies YES or NO. Only on YES is their link shared. Declines are silent. Once per pair, 5 asks an hour. Numbers are never shared.
+- **Voice notes:** recorded on the dashboard or sent as an iMessage voice memo, transcribed with Whisper (`LLM_API_KEY`). Nebius Token Factory has no speech-to-text, so it still writes the summaries and LinkedIn notes.
+- **Text commands:** `MET 1: ...`, `LINKEDIN 1`, `DASHBOARD` (see Conversation).
 
 ## What's new in v7
 
@@ -147,21 +172,33 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 33 | Fallback reason said "you want to meet founderss" | Plural built from the singular | v8 |
+| 32 | Dashboard: mic button shown with no voice support, confirmations vanished on refresh | `[hidden]` always hides; results shown in a notice above the list | v8 |
+| 31 | Secret dashboard links, notes and LinkedIn links would show in the public `/api/turns` log | Logged as `[dashboard link]`, `MET [note]`, `[linkedin]` | v8 |
+| 30 | New columns before the schema re-run would break every message | Reads and writes fall back to the old columns until `schema.sql` is re-run | v8 |
+| 29 | Nebius has no speech-to-text, and Linq voice memos were dropped | Whisper on `LLM_API_KEY`; audio parts parsed; "please type it" if transcription fails | v8 |
+| 28 | Every MATCHES called the model again; the public tester could drain credits | Saved match lines per pair; 30 messages a minute per visitor | v8 |
 | 27 | Only 3 matches shown, real people mixed with demo profiles | List every real person best fit first, then a separate "Bots for demo" section | v7 |
 | 25 | Browser testers never saw real texters (and vice versa), so results differed | One shared pool; heads-ups routed by each recipient's own source | v6 |
 | 24 | Demo profiles were counted as "people" and got a "How to meet" note | Counted as demo profiles; meeting note only when a real person is listed. Browser and texting replies tested to be identical | v6 |
 
-Still open: phone numbers appear in hosting logs through HTTP client request URLs.
+Still open: phone numbers appear in hosting logs through HTTP client request URLs. The exact shape of an incoming iMessage voice memo hasn't been seen yet: the first one is logged (type, mime type, keys, never the URL), and `.caf` files may need converting before Whisper accepts them.
 
 ## Routes
 
 | Route | What it does |
 |---|---|
 | `POST /incoming` | Linq webhook. Handles `message.received` (both webhook versions), checks the signature, and replies through Linq. |
-| `POST /api/brain` | The shared logic. Body: `{"text": "...", "phone": "web-..."}`. Returns `{"reply": "...", "model": ..., "latency_ms": ...}` (`model` and `latency_ms` are null when no model was called). Never sends a text. |
+| `POST /api/brain` | The shared logic. Body: `{"text": "...", "phone": "web-..."}`, or `{"text": "...", "token": "<dashboard token>"}` from the dashboard chat (acts as that person; nothing is texted). 30 messages a minute per visitor. Returns `{"reply": "...", "model": ..., "latency_ms": ...}` (`model` and `latency_ms` are null when no model was called). Never sends a text. |
 | `GET /api/health` | Returns `{"status": "ok"}`. No auth. |
 | `GET /api/turns` | Message log, with phone numbers replaced by `user-xxxxxxxx` and names, numbers and emails masked. |
 | `GET /` | Landing page with a Text START button and QR code, how it works, commands, the browser tester and a visit counter. |
+| `GET /me/<token>` | Private dashboard (no-store, no-referrer, noindex). 404 unless the token is a real link. |
+| `GET /api/me/<token>` | Dashboard data: your people with reasons and openers, notes, LinkedIn request states, requests waiting on you. Never phone numbers, never a LinkedIn link that wasn't approved. |
+| `POST /api/me/<token>/met` | Form: `person_id`, `note`, optional `audio` (up to 15 MB, transcribed with Whisper). Saves the note with a summary and LinkedIn note. |
+| `POST /api/me/<token>/linkedin-request` | `{"person_id"}`: ask someone in your list for their LinkedIn. |
+| `POST /api/me/<token>/answer` | `{"request_id", "share", "linkedin"?}`: yes or no to a request waiting on you. |
+| `POST /api/me/<token>/linkedin` | `{"linkedin"}`: save your own link (empty clears it). |
 | `GET /qr` | Just the big QR code, the number and "Text START to meet people here", for printing or a projector. |
 
 ## Environment variables
@@ -182,6 +219,9 @@ Set these on Render. Never commit them.
 | `FEATURED_EVENT` | Event suggested to new users who aren't sure what to type. Default `Merry Shipmas`. |
 | `NEBIUS_API_KEY` | Nebius Token Factory key. When set, profile extraction and match reasons run on Nebius. |
 | `NEBIUS_MODEL_ID` | Nebius chat model. Default `Qwen/Qwen3-30B-A3B-Instruct-2507`. |
+| `TRANSCRIBE_MODEL` | Speech-to-text model on the `LLM_*` provider for voice notes. Default `whisper-1`. Needs `LLM_API_KEY` (OpenAI); without it the mic button is hidden and voice memos get "please type it". |
+| `PUBLIC_URL` | Where the app is served, for the dashboard links Kinnect texts. Default `https://kinnect-itvg.onrender.com`. |
+| `BRAIN_RATE_LIMIT` / `DASH_RATE_LIMIT` | Requests per visitor per minute for the browser tester (default 30) and the dashboard (default 60). |
 | `EMBED_DIM` | Embedding size. Default `1536`. Must equal `vector(1536)` in `schema.sql`; embeddings of another size aren't stored. |
 
 ## Setup

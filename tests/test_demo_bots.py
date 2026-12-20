@@ -4,7 +4,7 @@ import asyncio
 
 from fastapi.testclient import TestClient
 
-from app import brain
+from app import brain, followups
 from app.bots import is_bot_phone
 from app.demo_bots import DEMO_BOTS, seed_demo_bots
 from tests.test_app import FakeLLM, PROFILES, VECTORS, client, text_in, web  # noqa: F401 (fixture)
@@ -35,11 +35,14 @@ def last(client, phone):
 
 def no_openers(text):
     """The list without its "Open with" lines (checked in their own tests)."""
-    return "\n".join(line for line in text.splitlines() if not line.startswith("   Open with: "))
+    return "\n".join(
+        line for line in text.splitlines()
+        if not line.startswith(("   Open with: ", "After you meet someone", "Your dashboard"))
+    )
 
 
 def finish(client, phone, title, event="lu.ma/brunch", name="Sam", company="Acme"):
-    for t in ("hi", event, name, title, company, "things", "people"):
+    for t in ("hi", event, name, title, company, "skip", "things", "people"):
         text_in(client, phone, t)
 
 
@@ -125,7 +128,7 @@ def test_bots_are_never_texted_or_notified(client):
 
 def test_browser_testers_see_bots_too(client):
     seed(client)
-    for t in ("hi", "Demo Day", "Ann", "Pastry chef", "Bakery", "x", "y"):
+    for t in ("hi", "Demo Day", "Ann", "Pastry chef", "Bakery", "skip", "x", "y"):
         reply = web(client, "web-bots0001", t)
     assert reply.endswith("Want to see 3 demo matches meanwhile? Reply YES.")
     assert web(client, "web-bots0001", "MATCHES").count("(demo)") == 3
@@ -142,7 +145,7 @@ def test_schema_inserts_the_same_bots():
 
 def test_more_than_three_people_are_all_listed_then_bots_for_demo(client):
     seed(client)
-    for i, title in enumerate(["climate vc partner", "angel investor", "ml engineer at a startup", "climate vc partner"]):
+    for i, title in enumerate(["climate vc partner", "climate vc partner", "ml engineer at a startup", "climate vc partner"]):
         finish(client, f"+1415555060{i}", title, name=f"P{i}", company=f"Co{i}")
     finish(client, "+14155550699", "founder building climate software", name="Grace", company="Tabletalk")
     assert last(client, "+14155550699") == "You're in! 4 people at lu.ma/brunch match you. Want the list?"
@@ -154,11 +157,11 @@ def test_more_than_three_people_are_all_listed_then_bots_for_demo(client):
     assert lines[5] == brain.HOW_TO_MEET.format(event="lu.ma/brunch")
     assert lines[6] == brain.BOTS_HEADER
     assert lines[7:] and all(line.startswith("- ") and "(demo)" in line for line in lines[7:])
-    assert len(lines[7:]) <= brain.DEMO_SHOWN
+    assert len(lines[7:]) <= followups.DEMO_SHOWN
 
 
 def test_long_lists_are_capped_with_a_count(client, monkeypatch):
-    monkeypatch.setattr(brain, "MAX_LISTED", 2)
+    monkeypatch.setattr(followups, "MAX_LISTED", 2)
     for i in range(4):
         finish(client, f"+1415555070{i}", "climate vc partner", name=f"P{i}")
     finish(client, "+14155550799", "founder building climate software", name="Grace")

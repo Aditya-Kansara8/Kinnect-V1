@@ -1,6 +1,6 @@
 # Problems we hit building Kinnect, and how we fixed them
 
-A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees), v5 (an easier first step, how to meet matches), v6 (tester closer to the top, step counter) and v7 (every match listed, then "Bots for demo").
+A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees), v5 (an easier first step, how to meet matches), v6 (tester closer to the top, step counter), v7 (every match listed, then "Bots for demo") and v8 ("Open with" lines, dashboard, notes, LinkedIn requests, voice).
 
 ---
 
@@ -316,6 +316,55 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 28. Every list called the model again, and anyone could drain the credits (v8)
+
+**Problem.** Each MATCHES asked Nebius to write every reason again: slow (part of the wait a tester noticed) and a cost on every repeat. `/api/brain` is public, so a script could send thousands of messages, each one a paid model call.
+
+**Fix.** Reasons and "Open with" lines are saved per pair in `match_copy` with a signature of both profiles, and reused until either profile changes (`match_copy` in `app/followups.py`). Plain fallback lines, written when the model is down, aren't saved. It's only a cache: if the table is missing or unreachable the lines are just rewritten. `app/ratelimit.py` allows 30 browser-tester messages and 60 dashboard calls per visitor per minute and answers 429 "You're sending messages very fast" after that.
+
+---
+
+## 29. Voice notes: Nebius can't transcribe, and Linq voice memos were dropped (v8)
+
+**Problem.** Typing a summary after every conversation is a chore, so voice notes were wanted. Nebius Token Factory serves chat, embeddings and image models but no speech-to-text. Separately, `parse_inbound` kept only text parts, so an iMessage voice memo arrived as an empty message and was ignored.
+
+**Fix.** Voice goes to Whisper on the `LLM_*` provider (`LLM.transcribe`, `TRANSCRIBE_MODEL`), so it needs `LLM_API_KEY`; Nebius still writes the summary and LinkedIn note. `linq.parse_message` returns audio parts (a `media` part with an `audio/*` mime type or an audio file name), the server downloads the file (presigned URL, retried with the Linq token on 401/403, 15 MB cap) and handles the transcript as if it had been typed. If it can't be transcribed, the reply asks them to type it or use the keyboard mic. The first real voice memo is logged with its part type, mime type and keys (never the URL) to confirm the shape.
+
+---
+
+## 30. New columns would have broken every message until the schema re-run (v8)
+
+**Problem.** v8 reads `people.linkedin` and `people.dash_token`. Render deploys on push, minutes before anyone re-runs `schema.sql`, and PostgREST rejects a select or insert that names a missing column. Every text would have failed in that gap.
+
+**Fix.** `SupabaseStore` retries a person lookup with the old column list, and an upsert without the v8 fields, when PostgREST answers 400, and logs "re-run supabase/schema.sql". The conversation keeps working; the LinkedIn answer and the dashboard link just aren't saved until the schema is re-run. The schema upgrade was tested on a copy of a v7 database, then re-run.
+
+---
+
+## 31. Secrets in the public message log (v8)
+
+**Problem.** `/api/turns` is public (with names and numbers masked). The dashboard link is a secret, and MET notes and LinkedIn links are private, but they'd all have been logged as typed.
+
+**Fix.** The log stores `[dashboard link]`, `MET [note]`, `[note saved]` and `[linkedin]` instead. Dashboard pages are sent with `no-store`, `no-referrer` and `noindex`, and the dashboard JSON never includes phone numbers or a LinkedIn link the other person didn't approve.
+
+---
+
+## 32. Dashboard bugs found in a browser run (v8)
+
+**Problem.** A Playwright run of the dashboard showed the "Record a voice note" button with no voice support (the `.btn` display rule beat the `hidden` attribute), and "Shared your LinkedIn with Grace." disappeared at once because the card re-rendered.
+
+**Fix.** `[hidden] { display: none !important; }`, and action results go into a notice above the list that survives re-rendering.
+
+---
+
+## 33. "you want to meet founderss" (v8)
+
+**Problem.** With no model available, the plain reason added an "s" to a role that was already plural.
+
+**Fix.** `fallback_why` strips a trailing "s" before adding one.
+
+---
+
 ## Still open
 
+- **iMessage voice memo format.** Not yet seen live. If Linq delivers `.caf` audio, Whisper may refuse it and the memo would need converting (for example with ffmpeg) first. Until then, the reply asks them to type it.
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

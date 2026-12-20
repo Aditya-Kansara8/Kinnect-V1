@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kinnect · Meet the right people at your next in-person event, over text</title>
-<meta name="description" content="For in-person events: text START, answer six quick questions, and walk in knowing who to meet and what you already have in common. No app, no signup.">
+<meta name="description" content="For in-person events: text START, answer seven quick questions, and walk in knowing who to meet and what you already have in common. No app, no signup.">
 <meta name="theme-color" content="#0a0b10">
 <style>
   :root {
@@ -160,6 +160,7 @@
   .bubble { max-width: 85%; padding: 9px 13px; border-radius: 18px; white-space: pre-wrap; word-wrap: break-word; font-size: .95rem; }
   .bubble.in { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
   .bubble.out { align-self: flex-start; background: var(--card-2); border-bottom-left-radius: 6px; }
+  .bubble a { color: var(--accent); word-break: break-all; }
   /* "Kinnect is typing…" while a reply is on its way. */
   .typing { align-self: flex-start; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .85rem; }
   .typing-dots { display: inline-flex; gap: 4px; padding: 12px 14px; background: var(--card-2); border-radius: 18px; border-bottom-left-radius: 6px; }
@@ -226,7 +227,7 @@
     <div class="wrap">
       <span class="eyebrow"><span class="dot" aria-hidden="true"></span>Matchmaking for in-person events, over text</span>
       <h1>Meet the right people in the room at your next event, <span class="hl">over text.</span></h1>
-      <p class="lede">Answer six quick questions and walk into the room knowing who to meet and what you already have in common. No awkward small talk.</p>
+      <p class="lede">Answer seven quick questions and walk into the room knowing who to meet and what you already have in common. No awkward small talk.</p>
       <div class="hero-actions">
       <div class="hero-cta">
       <a class="cta" href="{{SMS_HREF}}">
@@ -259,7 +260,7 @@
         <h2 id="tester-title">Try it in the browser</h2>
         <p class="sub">Can't text a US number? Try it right here. Same logic as texting, and nothing is sent to a phone.</p>
         <div class="progress" id="progress" hidden>
-          <span id="progress-label">Question 1 of 6</span>
+          <span id="progress-label">Question 1 of 7</span>
           <span class="progress-track" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></span>
         </div>
         <div id="log" aria-live="polite"></div>
@@ -309,9 +310,9 @@
             <span class="icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg></span>
             <span class="step-num">02</span>
           </div>
-          <h3>Answer six quick questions</h3>
+          <h3>Answer seven quick questions</h3>
           <p>One at a time, right in the thread.</p>
-          <div class="chips"><span class="chip">Event</span><span class="chip">Name</span><span class="chip">Title</span><span class="chip">Company</span><span class="chip">Interests</span><span class="chip">Who you want to meet</span></div>
+          <div class="chips"><span class="chip">Event</span><span class="chip">Name</span><span class="chip">Title</span><span class="chip">Company</span><span class="chip">LinkedIn (optional)</span><span class="chip">Interests</span><span class="chip">Who you want to meet</span></div>
         </li>
         <li class="card step reveal">
           <div class="step-top">
@@ -319,7 +320,7 @@
             <span class="step-num">03</span>
           </div>
           <h3>Get your list</h3>
-          <p>Your best matches at the event, each with a one-line reason. Then find them in the room: you get their first name, title and company, plus a line to open with. When someone new who fits joins, you get a heads-up.</p>
+          <p>Your best matches at the event, each with a one-line reason. Then find them in the room: you get their first name, title and company, plus a line to open with. When someone new who fits joins, you get a heads-up. After you meet, your private dashboard keeps notes (typed or spoken) and asks for LinkedIns, shared only when the other person says yes.</p>
         </li>
       </ol>
     </div>
@@ -429,7 +430,16 @@
   function bubble(text, cls) {
     const el = document.createElement("div");
     el.className = "bubble " + cls;
-    el.textContent = text;
+    // Dashboard and LinkedIn links in replies are clickable; everything else is plain text.
+    for (const part of String(text).split(/(https:\/\/[^\s]+)/g)) {
+      if (/^https:\/\//.test(part)) {
+        const a = document.createElement("a");
+        a.href = part; a.textContent = part; a.target = "_blank"; a.rel = "noopener noreferrer";
+        el.appendChild(a);
+      } else {
+        el.appendChild(document.createTextNode(part));
+      }
+    }
     log.appendChild(el);
     log.scrollTop = log.scrollHeight;
   }
@@ -472,7 +482,7 @@
     }));
   }
 
-  // "Question 2 of 6" while the questionnaire is running.
+  // "Question 2 of 7" while the questionnaire is running.
   const progress = document.getElementById("progress");
   function showProgress(p) {
     if (!p) { progress.hidden = true; return; }

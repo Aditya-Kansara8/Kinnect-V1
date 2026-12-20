@@ -44,6 +44,14 @@ class FakeLLM:
         self.copy_calls = getattr(self, "copy_calls", 0) + len(matches)
         return [(f"why-{m['role']}", f"open-{m['role']}") for m in matches]
 
+    async def memo(self, me, other, event, note):
+        return f"summary: {note}", f"Hi {(other.get('name') or '').split()[0]}, great meeting you at {event}!"
+
+    async def transcribe(self, audio, filename):
+        return audio.decode() if audio else None
+
+    client = object()  # voice notes available
+
 
 @pytest.fixture
 def client(monkeypatch):
@@ -100,13 +108,21 @@ def text_in(client, phone, text, direction="inbound"):
     return client.post("/incoming", content=raw, headers=headers)
 
 
+def list_only(text):
+    """A match list without the follow-up lines under it (checked in tests/test_v8.py)."""
+    return "\n".join(
+        line for line in text.splitlines()
+        if not line.startswith(("After you meet someone", "Your dashboard"))
+    )
+
+
 def web(client, sid, text):
     return client.post("/api/brain", json={"text": text, "phone": sid}).json()["reply"]
 
 
 def onboard(client, sid, event, title, interests="stuff", wants="people", name="Sam", company="Acme"):
     """Browser-tester walk through the whole questionnaire. `title` picks the fake LLM profile."""
-    return [web(client, sid, t) for t in ("hi", event, name, title, company, interests, wants)]
+    return [web(client, sid, t) for t in ("hi", event, name, title, company, "skip", interests, wants)]
 
 
 def test_health(client):
@@ -117,9 +133,11 @@ def test_questionnaire_steps_and_saved_row(client):
     replies = onboard(client, "web-aaaaaa", "https://lu.ma/demo-night?tk=1", "founder building climate software",
                       "climate, b2b saas", "investors", name="I'm Priya Shah", company="at Ledgerly")
     assert replies[:6] == [
-        GREETING, ASK_NAME, "Nice to meet you, Priya! What's your current title?", ASK_COMPANY, ASK_INTERESTS, ASK_WANTS,
+        GREETING, ASK_NAME, "Nice to meet you, Priya! What's your current title?", ASK_COMPANY, brain.ASK_LINKEDIN,
+        ASK_INTERESTS,
     ]
-    assert replies[6] == "You're one of the first at lu.ma/demo-night! I'll text you as soon as someone who fits joins."
+    assert replies[6] == ASK_WANTS
+    assert replies[7] == "You're one of the first at lu.ma/demo-night! I'll text you as soon as someone who fits joins."
     row = client.app_state.store.people["web-aaaaaa"]
     assert row["step"] == "waiting"
     assert row["event_key"] == "luma:demo-night"
@@ -164,7 +182,7 @@ def test_matching_counts_and_top_three(client):
     # investor (both-way role fit) and ml engineer (one-way + tags) match; designer doesn't.
     assert reply == "You're in! 2 people at lu.ma/demo match you. Want the list?"
 
-    top = web(client, "web-fnd001", "yes")
+    top = list_only(web(client, "web-fnd001", "yes"))
     assert top.splitlines() == [
         "Your matches at lu.ma/demo, best fit first:",
         "1. Priya, Climate vc partner at Ledgerly: why-investor",
@@ -180,7 +198,7 @@ def test_matching_counts_and_top_three(client):
 def test_sms_and_web_profiles_share_one_pool(client):
     """Texters and browser testers at the same event match each other, both ways."""
     onboard(client, "web-inv002", "Demo Night", "climate vc partner", name="Priya")
-    for t in ("hi", "Demo Night", "Sam", "founder building climate software", "Acme", "x", "y"):
+    for t in ("hi", "Demo Night", "Sam", "founder building climate software", "Acme", "skip", "x", "y"):
         assert text_in(client, "+14155550100", t).status_code == 200
     assert client.sent[-1][1] == "You're in! 1 person at Demo Night matches you. Want your match?"
     text_in(client, "+14155550100", "yes")
@@ -258,13 +276,13 @@ class TimedLLM(FakeLLM):
 def test_brain_returns_model_and_latency(client, caplog):
     client.app_state.llm = TimedLLM()
     sid = "web-timed01"
-    for t in ("hi", "Demo Night", "Sam", "founder building climate software", "Acme", "climate"):
+    for t in ("hi", "Demo Night", "Sam", "founder building climate software", "Acme", "skip", "climate"):
         r = client.post("/api/brain", json={"text": t, "phone": sid}).json()
         assert r["model"] is None and r["latency_ms"] is None  # questions need no model
     r = client.post("/api/brain", json={"text": "investors", "phone": sid}).json()
     assert r["model"] == "Qwen/Qwen3-30B-A3B-Instruct-2507" and r["latency_ms"] == 812
 
     caplog.set_level("INFO", logger="kinnect")
-    for t in ("hi", "Demo Night", "Sam", "founder building climate software", "Acme", "climate", "investors"):
+    for t in ("hi", "Demo Night", "Sam", "founder building climate software", "Acme", "skip", "climate", "investors"):
         text_in(client, "+14155550199", t)
     assert "Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in 812 ms" in caplog.text

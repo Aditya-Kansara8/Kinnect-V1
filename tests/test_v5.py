@@ -1,7 +1,7 @@
 """v5: newcomers who don't know what event to type, quick replies, demo attendees online, texter count."""
 
 from app.brain import ASK_EVENT_AGAIN, ASK_NAME, CONFIRMED, GREETING
-from tests.test_app import client, onboard, text_in, web  # noqa: F401  (fixture)
+from tests.test_app import list_only, client, onboard, text_in, web  # noqa: F401  (fixture)
 
 
 def brain(client, sid, text):
@@ -48,8 +48,10 @@ def test_quick_replies_follow_the_step(client):
     sid = "web-chips-v5"
     assert brain(client, sid, "hi")["suggestions"] == ["Merry Shipmas", "Not sure"]
     assert brain(client, sid, "Merry Shipmas")["suggestions"] == []  # name: personal, no chips
-    for t in ("Sam", "founder building climate software", "Acme"):
+    for t in ("Sam", "founder building climate software"):
         brain(client, sid, t)
+    assert brain(client, sid, "Acme")["suggestions"] == ["Skip"]
+    brain(client, sid, "skip")
     assert brain(client, sid, "climate")["suggestions"] == ["Founders", "ML engineers", "Designers"]
 
 
@@ -64,9 +66,9 @@ def test_online_testers_see_demo_attendees_at_the_event(client):
     assert last[-1] == "You're in! 1 demo profile fits you at Merry Shipmas, and real people will show up as they join. Want to see them?"
     top = web(client, "web-online-v5", "yes")
     assert "Bot 13, Climate VC partner at Briefcase AI (demo)" in top
-    assert top.splitlines()[-1].startswith("These are demo profiles")  # no "How to meet" for demos
+    assert list_only(top).splitlines()[-1].startswith("These are demo profiles")  # no "How to meet" for demos
     # Shared pool: a texter at the same event finds the browser tester (a founder) too.
-    for t in ("hi", "Merry Shipmas", "Kim", "ml engineer at a startup", "Acme", "climate", "founders"):
+    for t in ("hi", "Merry Shipmas", "Kim", "ml engineer at a startup", "Acme", "skip", "climate", "founders"):
         text_in(client, "+14155550150", t)
     assert client.sent[-1] == ("+14155550150", "You're in! 1 person at Merry Shipmas matches you. Want your match?")
 
@@ -79,15 +81,15 @@ def test_page_counts_unique_texters(client):
     assert "2 people have texted Kinnect · " in client.get("/").text
 
 
-def test_progress_counts_the_six_questions(client):
+def test_progress_counts_the_seven_questions(client):
     sid = "web-progress-v6"
     steps = []
-    for t in ("START", "Merry Shipmas", "Sam", "founder building climate software", "Acme", "climate", "investors"):
+    for t in ("START", "Merry Shipmas", "Sam", "founder building climate software", "Acme", "skip", "climate", "investors"):
         steps.append(brain(client, sid, t)["progress"])
-    assert steps == [{"step": n, "total": 6} for n in range(1, 7)] + [None]
+    assert steps == [{"step": n, "total": 7} for n in range(1, 8)] + [None]
     # "Not sure" keeps them on question 1.
     brain(client, "web-progress-v6b", "hi")
-    assert brain(client, "web-progress-v6b", "not sure")["progress"] == {"step": 1, "total": 6}
+    assert brain(client, "web-progress-v6b", "not sure")["progress"] == {"step": 1, "total": 7}
 
 
 def test_tester_sits_right_under_the_hero(client):

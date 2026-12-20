@@ -8,9 +8,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Protocol
 
 import httpx
+import logging
 
 from .bots import is_bot_phone
 from .matching import cosine
+
+log = logging.getLogger("kinnect.store")
 
 # Columns a candidate needs for scoring and for the "why" line.
 MATCH_FIELDS = (
@@ -20,10 +23,16 @@ MATCH_FIELDS = (
 # Steps of a finished profile. "waiting" = finished, nobody fit yet.
 FINISHED_STEPS = ("ready", "waiting")
 NOTIFY_MAX_PER_HOUR = 3
-PERSON_COLUMNS = (
+LEGACY_COLUMNS = (
     "id,phone,step,source,event_key,event_label,event_link,name,title,company,asking,match_everyone,profile_text,"
     "what_they_do,interests_raw,wants_raw,role,tags,wants_roles"
 )
+# v8 columns. Until schema.sql is re-run they don't exist, so reads and writes
+# fall back to the columns above instead of breaking the conversation.
+V8_COLUMNS = ("linkedin", "dash_token")
+PERSON_COLUMNS = LEGACY_COLUMNS + "," + ",".join(V8_COLUMNS)
+# LinkedIn requests one person can send per rolling hour.
+LINKEDIN_MAX_PER_HOUR = 5
 
 
 def _now() -> str:
@@ -42,6 +51,13 @@ class Store(Protocol):
     async def count_texters(self) -> int: ...
     async def get_match_copy(self, person_id: str) -> dict[str, dict[str, Any]]: ...
     async def save_match_copy(self, rows: list[dict[str, Any]]) -> None: ...
+    async def get_person_by_id(self, person_id: str) -> dict[str, Any] | None: ...
+    async def get_person_by_token(self, token: str) -> dict[str, Any] | None: ...
+    async def save_memo(self, row: dict[str, Any]) -> None: ...
+    async def list_memos(self, person_id: str) -> list[dict[str, Any]]: ...
+    async def request_linkedin(self, requester_id: str, target_id: str, max_per_hour: int) -> str: ...
+    async def linkedin_requests(self, person_id: str) -> list[dict[str, Any]]: ...
+    async def answer_linkedin(self, request_id: int, status: str) -> None: ...
 
 
 class MemoryStore:
@@ -53,6 +69,8 @@ class MemoryStore:
         self.visits = 0
         # Saved "why" and "Open with" lines: (person_id, matched_person_id) -> row.
         self.match_copy: dict[tuple[str, str], dict[str, Any]] = {}
+        self.memos: dict[tuple[str, str], dict[str, Any]] = {}
+        self.li_requests: list[dict[str, Any]] = []
         self._lock = asyncio.Lock()
 
     async def get_person(self, phone: str) -> dict[str, Any] | None:
@@ -123,6 +141,46 @@ class MemoryStore:
         for r in rows:
             self.match_copy[(r["person_id"], r["matched_person_id"])] = dict(r)
 
+    async def get_person_by_id(self, person_id: str) -> dict[str, Any] | None:
+        row = next((p for p in self.people.values() if p.get("id") == person_id), None)
+        return dict(row) if row else None
+
+    async def get_person_by_token(self, token: str) -> dict[str, Any] | None:
+        row = next((p for p in self.people.values() if token and p.get("dash_token") == token), None)
+        return dict(row) if row else None
+
+    async def save_memo(self, row: dict[str, Any]) -> None:
+        """One note per pair: a new note about the same person replaces the old one."""
+        self.memos[(row["person_id"], row["matched_person_id"])] = {**row, "created_at": _now()}
+
+    async def list_memos(self, person_id: str) -> list[dict[str, Any]]:
+        rows = [dict(v) for k, v in self.memos.items() if k[0] == person_id]
+        return sorted(rows, key=lambda r: r["created_at"], reverse=True)
+
+    async def request_linkedin(self, requester_id: str, target_id: str, max_per_hour: int) -> str:
+        """Same rules as request_linkedin in supabase/schema.sql: "ok", "duplicate" or "limit"."""
+        async with self._lock:
+            now = self.clock()
+            mine = [r for r in self.li_requests if r["requester_id"] == requester_id]
+            if any(r["target_id"] == target_id for r in mine):
+                return "duplicate"
+            if sum(r["created_at"] > now - timedelta(hours=1) for r in mine) >= max_per_hour:
+                return "limit"
+            self.li_requests.append({
+                "id": len(self.li_requests) + 1, "requester_id": requester_id, "target_id": target_id,
+                "status": "pending", "created_at": now, "answered_at": None,
+            })
+            return "ok"
+
+    async def linkedin_requests(self, person_id: str) -> list[dict[str, Any]]:
+        rows = [dict(r) for r in self.li_requests if person_id in (r["requester_id"], r["target_id"])]
+        return sorted(rows, key=lambda r: r["created_at"])
+
+    async def answer_linkedin(self, request_id: int, status: str) -> None:
+        for r in self.li_requests:
+            if r["id"] == request_id and r["status"] == "pending":
+                r["status"], r["answered_at"] = status, self.clock()
+
     async def known_events(self) -> list[dict[str, Any]]:
         """Same rows as the SQL function known_events in supabase/schema.sql."""
         from .event_match import EVENT_ALIASES
@@ -157,27 +215,44 @@ class SupabaseStore:
             "Content-Type": "application/json",
         }
 
-    async def get_person(self, phone: str) -> dict[str, Any] | None:
-        r = await self.client.get(
-            f"{self.rest}/people",
-            # The embedding is large and only needed inside Postgres, so skip it.
-            params={"phone": f"eq.{phone}", "select": PERSON_COLUMNS, "limit": "1"},
-            headers=self.headers,
-        )
+    async def _one_person(self, column: str, value: str) -> dict[str, Any] | None:
+        # The embedding is large and only needed inside Postgres, so skip it.
+        params = {column: f"eq.{value}", "select": PERSON_COLUMNS, "limit": "1"}
+        r = await self.client.get(f"{self.rest}/people", params=params, headers=self.headers)
+        if r.status_code == 400 and column != "dash_token":
+            # v8 columns missing: schema.sql hasn't been re-run yet.
+            log.error("people.linkedin/dash_token missing: re-run supabase/schema.sql")
+            r = await self.client.get(
+                f"{self.rest}/people", params={**params, "select": LEGACY_COLUMNS}, headers=self.headers
+            )
         r.raise_for_status()
         rows = r.json()
         return rows[0] if rows else None
+
+    async def get_person(self, phone: str) -> dict[str, Any] | None:
+        return await self._one_person("phone", phone)
+
+    async def get_person_by_id(self, person_id: str) -> dict[str, Any] | None:
+        return await self._one_person("id", person_id)
+
+    async def get_person_by_token(self, token: str) -> dict[str, Any] | None:
+        return await self._one_person("dash_token", token)
 
     async def upsert_person(self, row: dict[str, Any]) -> None:
         body = dict(row)
         if "embedding" in body:
             body["embedding"] = _to_pgvector(body["embedding"])
+        headers = {**self.headers, "Prefer": "resolution=merge-duplicates,return=minimal"}
         r = await self.client.post(
-            f"{self.rest}/people",
-            params={"on_conflict": "phone"},
-            json={**body, "updated_at": _now()},
-            headers={**self.headers, "Prefer": "resolution=merge-duplicates,return=minimal"},
+            f"{self.rest}/people", params={"on_conflict": "phone"}, json={**body, "updated_at": _now()}, headers=headers
         )
+        if r.status_code == 400 and any(c in body for c in V8_COLUMNS):
+            log.error("people.linkedin/dash_token missing: re-run supabase/schema.sql")
+            body = {k: v for k, v in body.items() if k not in V8_COLUMNS}
+            r = await self.client.post(
+                f"{self.rest}/people", params={"on_conflict": "phone"}, json={**body, "updated_at": _now()},
+                headers=headers,
+            )
         r.raise_for_status()
 
     async def match_people(self, person_id: str, event: str, limit: int) -> list[dict[str, Any]]:
@@ -255,5 +330,54 @@ class SupabaseStore:
             params={"on_conflict": "person_id,matched_person_id"},
             json=[{**row, "updated_at": _now()} for row in rows],
             headers={**self.headers, "Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+        r.raise_for_status()
+
+    async def save_memo(self, row: dict[str, Any]) -> None:
+        r = await self.client.post(
+            f"{self.rest}/memos",
+            params={"on_conflict": "person_id,matched_person_id"},
+            json={**row, "created_at": _now()},
+            headers={**self.headers, "Prefer": "resolution=merge-duplicates,return=minimal"},
+        )
+        r.raise_for_status()
+
+    async def list_memos(self, person_id: str) -> list[dict[str, Any]]:
+        r = await self.client.get(
+            f"{self.rest}/memos",
+            params={"person_id": f"eq.{person_id}", "select": "*", "order": "created_at.desc", "limit": "200"},
+            headers=self.headers,
+        )
+        r.raise_for_status()
+        return r.json()
+
+    async def request_linkedin(self, requester_id: str, target_id: str, max_per_hour: int) -> str:
+        r = await self.client.post(
+            f"{self.rest}/rpc/request_linkedin",
+            json={"p_requester_id": requester_id, "p_target_id": target_id, "p_max_per_hour": max_per_hour},
+            headers=self.headers,
+        )
+        r.raise_for_status()
+        return str(r.json())
+
+    async def linkedin_requests(self, person_id: str) -> list[dict[str, Any]]:
+        r = await self.client.get(
+            f"{self.rest}/linkedin_requests",
+            params={
+                "or": f"(requester_id.eq.{person_id},target_id.eq.{person_id})",
+                "select": "id,requester_id,target_id,status,created_at,answered_at",
+                "order": "created_at.asc",
+            },
+            headers=self.headers,
+        )
+        r.raise_for_status()
+        return r.json()
+
+    async def answer_linkedin(self, request_id: int, status: str) -> None:
+        r = await self.client.patch(
+            f"{self.rest}/linkedin_requests",
+            params={"id": f"eq.{request_id}", "status": "eq.pending"},
+            json={"status": status, "answered_at": _now()},
+            headers={**self.headers, "Prefer": "return=minimal"},
         )
         r.raise_for_status()

@@ -292,3 +292,76 @@ create table if not exists public.match_copy (
 alter table public.match_copy enable row level security;
 revoke all on public.match_copy from anon, authenticated;
 grant all on public.match_copy to service_role;
+
+-- Dashboard, notes and LinkedIn requests (v8) -----------------------------------
+-- linkedin: their profile link, only ever shown to someone whose request they approved.
+-- dash_token: the secret in their dashboard link (/me/<token>), sent to them by text.
+alter table public.people add column if not exists linkedin   text;
+alter table public.people add column if not exists dash_token text;
+create unique index if not exists people_dash_token_key on public.people (dash_token);
+
+-- One note per person met: what they typed or said, a two-sentence summary and a
+-- ready-to-paste LinkedIn note. Private to person_id.
+create table if not exists public.memos (
+  id                 bigint generated always as identity primary key,
+  person_id          uuid not null references public.people (id) on delete cascade,
+  matched_person_id  uuid not null references public.people (id) on delete cascade,
+  transcript         text not null default '',
+  summary            text not null default '',
+  linkedin_note      text not null default '',
+  created_at         timestamptz not null default now(),
+  unique (person_id, matched_person_id)
+);
+
+-- "May I have your LinkedIn?" Shared only when the target says yes.
+create table if not exists public.linkedin_requests (
+  id            bigint generated always as identity primary key,
+  requester_id  uuid not null references public.people (id) on delete cascade,
+  target_id     uuid not null references public.people (id) on delete cascade,
+  status        text not null default 'pending',   -- pending | approved | declined
+  created_at    timestamptz not null default now(),
+  answered_at   timestamptz,
+  unique (requester_id, target_id)
+);
+create index if not exists linkedin_requests_target_idx on public.linkedin_requests (target_id, status);
+
+-- Ask once per pair, and at most p_max_per_hour asks per person per hour.
+-- Returns 'ok', 'duplicate' or 'limit'. Locked per requester, like heads-ups.
+create or replace function public.request_linkedin(
+  p_requester_id uuid,
+  p_target_id uuid,
+  p_max_per_hour int default 5
+)
+returns text
+language plpgsql
+as $$
+declare
+  inserted int;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('li:' || p_requester_id::text, 0));
+  if exists (
+    select 1 from public.linkedin_requests where requester_id = p_requester_id and target_id = p_target_id
+  ) then
+    return 'duplicate';
+  end if;
+  if (
+    select count(*) from public.linkedin_requests
+    where requester_id = p_requester_id and created_at > now() - interval '1 hour'
+  ) >= p_max_per_hour then
+    return 'limit';
+  end if;
+  insert into public.linkedin_requests (requester_id, target_id) values (p_requester_id, p_target_id)
+  on conflict (requester_id, target_id) do nothing;
+  get diagnostics inserted = row_count;
+  return case when inserted = 1 then 'ok' else 'duplicate' end;
+end;
+$$;
+
+alter table public.memos enable row level security;
+alter table public.linkedin_requests enable row level security;
+revoke all on public.memos from anon, authenticated;
+revoke all on public.linkedin_requests from anon, authenticated;
+grant all on public.memos to service_role;
+grant all on public.linkedin_requests to service_role;
+revoke execute on function public.request_linkedin(uuid, uuid, int) from public, anon, authenticated;
+grant execute on function public.request_linkedin(uuid, uuid, int) to service_role;

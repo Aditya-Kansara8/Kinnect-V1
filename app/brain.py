@@ -6,6 +6,7 @@ Steps, stored in people.step:
   name       -> waiting for their name
   title      -> waiting for their current title
   company    -> waiting for their company
+  linkedin   -> waiting for their LinkedIn link (optional: SKIP)
   interests  -> waiting for their interests
   wants      -> waiting for who they want to meet tonight
   ready      -> profile built and has matches; YES / MATCHES sends their match list
@@ -23,15 +24,18 @@ rebuilt. They stay matchable meanwhile. A legacy "role" step jumps to "name".
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import json
 import logging
+import os
 import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
+from . import followups
 from .bots import is_bot_phone
+from .config import DEFAULT_PUBLIC_URL
 from .event_match import FEATURED_EVENT, featured_event, is_unsure, label_for, resolve_event
+from .followups import is_demo, is_skip, parse_linkedin
+from .followups import match_copy as _match_copy  # noqa: F401 (tests use brain._match_copy)
 from .llm import LLM, answered_by, profile_text, stop_tracking, track_model_calls
 from .matching import below_bar, rank, real
 from .people import ACRONYMS, clean_company, clean_name, clean_title, describe, display_role, first_name  # noqa: F401
@@ -60,6 +64,11 @@ ASK_COMPANY = "And which company are you at?"
 ASK_NAME_AGAIN = "Sorry, what's your name?"
 UPDATE_NAME = "Quick update: Kinnect now shows names. What's your name?"
 UPDATE_DONE = "Thanks, you're all set. Text MATCHES for your list."
+ASK_LINKEDIN = (
+    "Thanks! What's your LinkedIn link? It's only shared with a match if you say yes to their request. "
+    "Reply SKIP to skip."
+)
+ASK_LINKEDIN_AGAIN = "That doesn't look like a LinkedIn profile link (linkedin.com/in/...). Send it again, or SKIP."
 ASK_INTERESTS = "Nice. What are you into? A few interests is perfect."
 ASK_WANTS = "Last one: who do you want to meet tonight?"
 NUDGE = "Text MATCHES for your list, or RESET to start over."
@@ -69,6 +78,7 @@ DEMO_OFFER = " Want to see 3 demo matches meanwhile? Reply YES."
 NO_STRONG_FIT = "You're in! No strong fit at {event} yet, but {others} here. Want to see who? Reply YES."
 WEAK_HEADER = "No strong fit at {event} yet, but here's who's there:"
 DEMO_HEADER = "No one at {event} yet, so here are {n} demo matches to show how it works:"
+DEMO_HEADER_ONE = "No one at {event} yet, so here's a demo match to show how it works:"
 # How you actually meet them: shown under every match list.
 HOW_TO_MEET = (
     "How to meet: they're at {event} too. Find them in the room by name and use your \"Open with\" line, "
@@ -77,8 +87,18 @@ HOW_TO_MEET = (
 DEMO_NOTE = "These are demo profiles to show how it works. Real people at {event} will show up here as they join."
 BOTS_HEADER = "Bots for demo:"
 OPEN_WITH = '   Open with: "{opener}"'
-MAX_LISTED = 25  # real people in one list; the rest are counted
-DEMO_SHOWN = 3  # demo profiles shown under "Bots for demo"
+DASHBOARD_LINE = "Your dashboard, to note who you met and ask for LinkedIns: {url}"
+FOLLOW_UP_HELP = "After you meet someone, text MET 1: what you talked about. To ask for their LinkedIn, text LINKEDIN 1."
+DASHBOARD_REPLY = "Your dashboard, to note who you met and ask for LinkedIns: {url}"
+NOT_READY = "Notes and LinkedIn requests aren't switched on yet. Text MATCHES for your list meanwhile."
+NO_DASHBOARD = "Your dashboard isn't ready yet. Text MATCHES for your list meanwhile."
+WHO_IS_THAT = 'I couldn\'t find "{ref}" in your list. Use the number or first name from MATCHES, like MET 1 or LINKEDIN Priya.'
+MET_HELP = "Text MET followed by their number or first name and what you talked about, like MET 1: we talked about evals."
+LINKEDIN_HELP = "Text LINKEDIN 1 to ask match 1 for their LinkedIn, or LINKEDIN followed by your own link to save it."
+LINKEDIN_SAVED = "Saved your LinkedIn. It's only shared when you say yes to someone's request."
+MEMO_SAVED = "Saved: you met {first}.\n{summary}\nLinkedIn note, ready to paste:\n{note}"
+MEMO_ASK = "\nText LINKEDIN {ref} to ask for their LinkedIn."
+MEMO_DEMO = "\n(Demo profile: this shows how notes work.)"
 NOT_DONE = "Almost there. {question}"
 HEADS_UP = "New match at {event}: {who}, {reason}. Reply MATCHES to see your list."
 
@@ -94,6 +114,7 @@ QUESTIONS = {
     "name": "What's your name?",
     "title": ASK_TITLE_PLAIN,
     "company": ASK_COMPANY,
+    "linkedin": ASK_LINKEDIN,
     "interests": ASK_INTERESTS,
     "wants": ASK_WANTS,
 }
@@ -203,6 +224,7 @@ def _blank(phone: str, source: str) -> dict[str, Any]:
         "name": None,
         "title": None,
         "company": None,
+        "linkedin": None,
         "asking": None,
         "what_they_do": None,
         "interests_raw": None,
@@ -235,6 +257,16 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
         if finished:
             return await _top_three(store, llm, person)
         return NOT_DONE.format(question=QUESTIONS.get(step, ASK_EVENT_AGAIN))
+
+    if finished:
+        try:
+            handled = await _follow_up(store, llm, person, text, command)
+        except Exception as exc:
+            # Notes and LinkedIn requests need the v8 tables (schema.sql re-run).
+            log.error("follow-up failed: %s", type(exc).__name__)
+            handled = Result(NOT_READY)
+        if handled is not None:
+            return handled
 
     if step == "event_confirm":
         suggested = person.get("asking")
@@ -286,9 +318,16 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
             return ASK_COMPANY
         title = person.get("title") or ""
         await store.upsert_person(
-            {"phone": phone, "company": company, "what_they_do": f"{title} at {company}", "step": "interests"}
+            {"phone": phone, "company": company, "what_they_do": f"{title} at {company}", "step": "linkedin"}
         )
-        return ASK_INTERESTS
+        return ASK_LINKEDIN
+
+    if step == "linkedin":
+        link = parse_linkedin(text)
+        if not link and not is_skip(text):
+            return Result(ASK_LINKEDIN_AGAIN, log_inbound="[linkedin?]")
+        await store.upsert_person({"phone": phone, "linkedin": link, "step": "interests"})
+        return Result(ASK_INTERESTS, log_inbound="[linkedin]" if link else None)
 
     if step == "interests":
         await store.upsert_person({"phone": phone, "interests_raw": text, "step": "wants"})
@@ -410,7 +449,7 @@ async def _lineup(store: Store, me: dict[str, Any]) -> tuple[list[dict[str, Any]
     return rank(me, candidates), below_bar(me, candidates)
 
 
-async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
+async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str | Result:
     """Their match list: every real person who fits, best fit first, then a
     "Bots for demo" section with the best few demo profiles.
 
@@ -418,16 +457,12 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
     so nobody is told they're alone when they aren't. With no real people at
     all, the demo profiles alone, clearly marked."""
     event = me.get("event_label") or "your event"
-    ranked, weak = await _lineup(store, me)
-    is_demo = lambda m: m.get("match_everyone") or is_bot_phone(m.get("phone"))  # noqa: E731
-    strong_people = [m for m in ranked if not is_demo(m)]
-    people = strong_people or [m for m in weak if not is_demo(m)]
-    demos = [m for m in ranked if is_demo(m)][:DEMO_SHOWN]  # demo attendees, then bots
+    people, demos, strong = await followups.lineup(store, me)
     if not people and not demos:
         return STILL_WAITING.format(event=event)
-    if me.get("step") == "waiting" and strong_people:
+    if me.get("step") == "waiting" and strong:
         await store.upsert_person({"phone": me["phone"], "step": "ready"})
-    listed = people[:MAX_LISTED]
+    listed = people[: followups.MAX_LISTED]
     copy = await _match_copy(store, llm, me, listed + demos)
     mine, demo_copy = copy[: len(listed)], copy[len(listed):]
 
@@ -439,12 +474,12 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
         return out
 
     if not listed:
-        out = [DEMO_HEADER.format(event=event, n=len(demos))]
+        out = [(DEMO_HEADER_ONE if len(demos) == 1 else DEMO_HEADER).format(event=event, n=len(demos))]
         out += entries(demos, demo_copy)
         out.append(DEMO_NOTE.format(event=event))
-        return "\n".join(out)
+        return await _with_dashboard(store, me, out)
 
-    if not strong_people:
+    if not strong:
         out = [WEAK_HEADER.format(event=event)]
     else:
         out = [f"Your matches at {event}, best fit first:" if len(listed) > 1 else f"Your match at {event}:"]
@@ -455,52 +490,123 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str:
     if demos:
         out.append(BOTS_HEADER)
         out += entries(demos, demo_copy, numbered=False)
-    return "\n".join(out)
+    return await _with_dashboard(store, me, out)
 
 
-def _copy_sig(me: dict[str, Any], other: dict[str, Any]) -> str:
-    """Changes whenever either profile changes, so saved lines are rewritten then."""
-    def fields(p: dict[str, Any]) -> list[Any]:
-        return [p.get("role"), sorted(p.get("tags") or []), sorted(p.get("wants_roles") or []),
-                p.get("title"), p.get("company")]
-    return hashlib.sha256(json.dumps([fields(me), fields(other)]).encode()).hexdigest()[:16]
+def public_url() -> str:
+    return (os.getenv("PUBLIC_URL", "").strip() or DEFAULT_PUBLIC_URL).rstrip("/")
 
 
-async def _match_copy(
-    store: Store, llm: LLM, me: dict[str, Any], people: list[dict[str, Any]]
-) -> list[tuple[str, str]]:
-    """(why, opener) for each person. Lines the model already wrote for this pair
-    are reused, so a repeat MATCHES is instant; only new or changed pairs go to
-    the model. The saved lines are a cache: if storage fails, they're just rewritten."""
-    if not people:
-        return []
+async def _dashboard_link(store: Store, me: dict[str, Any]) -> str | None:
+    if is_bot_phone(me.get("phone")):
+        return None
     try:
-        saved = await store.get_match_copy(me["id"])
+        token = await followups.ensure_token(store, me)
     except Exception as exc:
-        log.warning("saved match lines unavailable: %s", type(exc).__name__)
-        saved = {}
-    sigs = [_copy_sig(me, p) for p in people]
-    out: list[tuple[str, str] | None] = [None] * len(people)
-    todo = []
-    for i, (p, sig) in enumerate(zip(people, sigs)):
-        row = saved.get(p.get("id"))
-        if row and row.get("sig") == sig and row.get("why") and row.get("opener"):
-            out[i] = (row["why"], row["opener"])
-        else:
-            todo.append(i)
-    if todo:
-        fresh = await llm.match_copy(me, [people[i] for i in todo])
-        rows = []
-        for i, item in zip(todo, fresh):
-            out[i] = (item[0], item[1])
-            if len(item) < 3 or item[2]:  # fallback lines (model unavailable) aren't saved
-                rows.append({"person_id": me["id"], "matched_person_id": people[i]["id"],
-                             "why": item[0], "opener": item[1], "sig": sigs[i]})
-        try:
-            await store.save_match_copy(rows)
-        except Exception as exc:
-            log.warning("could not save match lines: %s", type(exc).__name__)
-    return [o for o in out if o is not None]
+        log.warning("dashboard link unavailable: %s", type(exc).__name__)
+        return None
+    return followups.dashboard_url(public_url(), token) if token else None
+
+
+async def _with_dashboard(store: Store, me: dict[str, Any], out: list[str]) -> Result:
+    """The list, then how to follow up and the private dashboard link. The link
+    is a secret, so the public turns log shows "[dashboard link]" instead."""
+    out = [*out, FOLLOW_UP_HELP]
+    url = await _dashboard_link(store, me)
+    if not url:
+        return Result("\n".join(out))
+    line = DASHBOARD_LINE.format(url=url)
+    return Result("\n".join([*out, line]), log_reply="\n".join([*out, DASHBOARD_LINE.format(url="[dashboard link]")]))
+
+
+async def _follow_up(store: Store, llm: LLM, me: dict[str, Any], text: str, command: str) -> Result | None:
+    """MET, LINKEDIN, DASHBOARD, and YES / NO / a link in answer to a LinkedIn
+    request. None if the text isn't one of these."""
+    lowered = text.strip().lower()
+    link = parse_linkedin(text)
+
+    # Someone asked for their LinkedIn and this answers it.
+    if command in YES_SHARE or command in NO_WORDS or (link and not lowered.startswith("linkedin")):
+        request = await followups.pending_for(store, me)
+        if request:
+            share = command not in NO_WORDS
+            outcome = await followups.answer_request(store, me, request, share, link)
+            return _outcome(store, outcome, log_inbound="[linkedin]" if link else None)
+        if link:
+            await store.upsert_person({"phone": me["phone"], "linkedin": link})
+            return Result(LINKEDIN_SAVED, log_inbound="[linkedin]")
+
+    if command == "dashboard":
+        url = await _dashboard_link(store, me)
+        if not url:
+            return Result(NO_DASHBOARD)
+        return Result(DASHBOARD_REPLY.format(url=url), log_reply=DASHBOARD_REPLY.format(url="[dashboard link]"))
+
+    m = re.match(r"^\s*met\b[\s:,-]*(.*)$", text, re.IGNORECASE | re.DOTALL)
+    if m:
+        rest = m.group(1).strip()
+        if not rest:
+            return Result(MET_HELP)
+        people, demos, _ = await followups.lineup(store, me)
+        ref, note = _split_ref(rest, people, demos)
+        other = followups.find(people, demos, ref) if ref else None
+        if not other:
+            return Result(WHO_IS_THAT.format(ref=(ref or rest)[:30]), log_inbound="MET [note]")
+        memo = await followups.add_note(store, llm, me, other, note)
+        reply = MEMO_SAVED.format(first=followups.short_name(other), summary=memo["summary"], note=memo["linkedin_note"])
+        reply += MEMO_DEMO if is_demo(other) else MEMO_ASK.format(ref=ref)
+        return Result(reply, log_inbound="MET [note]", log_reply="[note saved]")
+
+    m = re.match(r"^\s*linked\s*in\b[\s:,-]*(.*)$", text, re.IGNORECASE | re.DOTALL)
+    if m:
+        rest = m.group(1).strip()
+        if link:
+            await store.upsert_person({"phone": me["phone"], "linkedin": link})
+            return Result(LINKEDIN_SAVED, log_inbound="LINKEDIN [linkedin]")
+        if not rest:
+            return Result(LINKEDIN_HELP)
+        people, demos, _ = await followups.lineup(store, me)
+        other = followups.find(people, demos, rest)
+        if not other:
+            return Result(WHO_IS_THAT.format(ref=rest[:30]))
+        return _outcome(store, await followups.ask_linkedin(store, me, other))
+    return None
+
+
+YES_SHARE = {"yes", "y", "yeah", "yep", "yup", "sure", "ok", "okay", "share", "shareit", "yesshare", "yesplease"}
+
+
+def _split_ref(rest: str, people: list[dict[str, Any]], demos: list[dict[str, Any]]) -> tuple[str, str]:
+    """"2: we talked about evals" -> ("2", "we talked about evals");
+    "Bot 13 - chess" -> ("Bot 13", "chess"); "Priya talked RAG" -> ("Priya", "talked RAG")."""
+    parts = re.split(r":| - | — ", rest, maxsplit=1)
+    if len(parts) == 2:
+        return parts[0].strip(), parts[1].strip()
+    words = rest.split()
+    if len(words) >= 2 and followups.find(people, demos, " ".join(words[:2])):
+        return " ".join(words[:2]), " ".join(words[2:])
+    return words[0], " ".join(words[1:])
+
+
+def _outcome(store: Store, outcome: "followups.Outcome", log_inbound: str | None = None) -> Result:
+    """A reply, plus texts to other people sent after it."""
+    if not outcome.deliveries:
+        return Result(outcome.message, log_inbound=log_inbound, log_reply=_redact_links(outcome.message))
+
+    async def followup(deliver: Deliver) -> None:
+        for phone, source, text, logged in outcome.deliveries:
+            await store.log_turn(phone, "out", logged, source)
+            try:
+                await deliver(phone, source, text)
+            except Exception:
+                log.exception("follow-up delivery failed")
+
+    return Result(outcome.message, followup, log_inbound=log_inbound, log_reply=_redact_links(outcome.message))
+
+
+def _redact_links(text: str) -> str:
+    return re.sub(r"https?://(?:www\.)?linkedin\.com/in/\S+", "[linkedin]", text)
+
 
 
 def _reason_fragment(line: str) -> str:

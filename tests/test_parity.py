@@ -1,17 +1,19 @@
 """The browser tester gives exactly the same replies as texting, for every path through the flow."""
 
+import re
+
 import pytest
 
 from tests.test_app import client, text_in, web  # noqa: F401  (fixture)
 
 FLOWS = {
     "full flow, demo matches, MATCHES": [
-        "START", "Merry Shipmas", "Sam Lee", "founder building climate software", "Acme",
+        "START", "Merry Shipmas", "Sam Lee", "founder building climate software", "Acme", "skip",
         "climate, saas", "investors", "yes", "MATCHES", "hello?",
     ],
-    "not sure, then yes": ["hi", "idk", "yes", "Ana", "product designer", "Studio", "ux", "engineers", "yes"],
+    "not sure, then yes": ["hi", "idk", "yes", "Ana", "product designer", "Studio", "skip", "ux", "engineers", "yes"],
     "not sure, then no, then a name": ["hi", "not sure", "no", "Croissant Club", "Kai", "ml engineer at a startup",
-                                       "Lab", "robotics", "founders", "MATCHES"],
+                                       "Lab", "linkedin.com/in/kai-test", "robotics", "founders", "MATCHES"],
     "typo and luma link": ["hi", "Merry Shipma"],
     "luma link": ["hi", "https://luma.com/9t2p2jjs?tk=BvGMW2", "Jo"],
     "did you mean, NO keeps it": ["hi", "Merry Shipmas NYC", "No", "Lee"],
@@ -56,4 +58,6 @@ def test_browser_replies_match_texting(client, name):
     client.app_state.store = MemoryStore()
     _demo_world(client.app_state.store)
     by_browser = [web(client, sid, t) for t in texts]
-    assert by_browser == by_text
+    # Each path has its own private dashboard link; everything else is identical.
+    same = lambda replies: [re.sub(r"/me/[\w-]+", "/me/<token>", r) for r in replies]  # noqa: E731
+    assert same(by_browser) == same(by_text)

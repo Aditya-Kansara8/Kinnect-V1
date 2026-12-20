@@ -16,7 +16,7 @@ VECTORS.update({"artist": [0, 1, 0]})
 
 def finish(client, phone, does, event="lu.ma/demo", name="Sam", company="Acme"):
     """Text the whole questionnaire as an SMS user. `does` is the title."""
-    for t in ("hi", event, name, does, company, "things", "people"):
+    for t in ("hi", event, name, does, company, "skip", "things", "people"):
         assert text_in(client, phone, t).status_code == 200
 
 
@@ -114,7 +114,7 @@ def test_texters_and_web_testers_notify_each_other(client):
     web = lambda sid, t: client.post("/api/brain", json={"text": t, "phone": sid}).json()["reply"]
     finish(client, "+10000000701", "angel investor")  # a texter
     client.sent.clear()
-    for t in ("hi", "lu.ma/demo", "Bo", "founder building climate software", "Co", "x", "y"):
+    for t in ("hi", "lu.ma/demo", "Bo", "founder building climate software", "Co", "skip", "x", "y"):
         reply = web("web-founder01", t)
     assert reply == "You're in! 1 person at lu.ma/demo matches you. Want your match?"
     # The texter gets a real heads-up text about the browser tester.

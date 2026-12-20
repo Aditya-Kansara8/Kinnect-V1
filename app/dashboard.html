@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Your people · Kinnect</title>
+<style>
+  :root {
+    --bg: #0a0b10; --bg-2: #10121a; --card: #141722; --card-2: #1a1e2b; --line: #262b3b;
+    --ink: #eef0f6; --muted: #9aa1b5; --faint: #6b7287; --accent: #8b7bff; --accent-ink: #0a0b10;
+    --accent-soft: rgba(139, 123, 255, .14); --ok: #5fd39a; --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+  button { font: inherit; }
+  [hidden] { display: none !important; }
+  .notice { margin: 14px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); border: 1px solid rgba(139, 123, 255, .4); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  header { border-bottom: 1px solid var(--line); background: rgba(10, 11, 16, .85); position: sticky; top: 0; z-index: 5; backdrop-filter: blur(10px); }
+  .bar { max-width: 1240px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
+  .brand-mark { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: .9rem; }
+  .private { color: var(--faint); font-size: .8rem; text-align: right; }
+
+  .layout { max-width: 1240px; margin: 0 auto; padding: 24px 20px 96px; display: grid; gap: 24px; grid-template-columns: 1fr; }
+  @media (min-width: 980px) { .layout { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; } }
+
+  h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); letter-spacing: -.02em; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 30px 0 12px; letter-spacing: -.01em; }
+  .lede { color: var(--muted); margin: 0 0 8px; max-width: 46rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+
+  .requests { display: grid; gap: 10px; margin-top: 18px; }
+  .request { padding: 14px 16px; background: var(--accent-soft); border-color: rgba(139, 123, 255, .4); display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+  .request p { margin: 0; flex: 1 1 260px; }
+
+  .people { display: grid; gap: 12px; }
+  .person { padding: 18px; }
+  .person-top { display: flex; gap: 12px; align-items: baseline; }
+  .num { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--card-2); border: 1px solid var(--line); font-size: .85rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .who { font-weight: 650; }
+  .why { color: var(--muted); margin: 6px 0 0; }
+  .opener { margin: 12px 0 0; padding: 10px 14px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; }
+  .opener small { display: block; color: var(--faint); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .btn { border: 1px solid var(--line); background: var(--card-2); color: var(--ink); border-radius: 999px; padding: 7px 14px; font-size: .9rem; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .btn[disabled] { opacity: .55; cursor: default; }
+  .tag { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+  .tag.ok { color: var(--ok); border-color: rgba(95, 211, 154, .4); }
+
+  .composer { margin-top: 14px; display: grid; gap: 10px; }
+  textarea, input[type=text], input[type=url] {
+    width: 100%; background: var(--bg-2); color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 12px; font: inherit;
+  }
+  textarea { min-height: 84px; resize: vertical; }
+  .rec { color: #ff6b6b; font-size: .85rem; }
+  .memo { margin-top: 14px; padding: 12px 14px; border-left: 3px solid var(--accent); background: var(--bg-2); border-radius: 0 12px 12px 0; }
+  .memo p { margin: 0 0 8px; }
+  .memo .note { white-space: pre-wrap; }
+  .muted { color: var(--muted); }
+  .flash { color: var(--muted); font-size: .9rem; margin: 10px 0 0; min-height: 1.2em; }
+  .settings { padding: 16px 18px; display: grid; gap: 10px; }
+  .settings form { display: flex; gap: 8px; flex-wrap: wrap; }
+  .settings input { flex: 1 1 240px; }
+  .empty { padding: 18px; color: var(--muted); }
+
+  /* The chat: same Kinnect you text, pinned on the right */
+  aside { position: sticky; top: 76px; }
+  .chat { padding: 18px; display: flex; flex-direction: column; height: calc(100vh - 110px); min-height: 420px; }
+  .chat h2 { margin: 0 0 2px; }
+  .chat .sub { color: var(--muted); font-size: .85rem; margin: 0 0 12px; }
+  #log { flex: 1; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding: 4px 2px; margin-bottom: 12px; }
+  .bubble { max-width: 88%; padding: 9px 13px; border-radius: 18px; white-space: pre-wrap; word-wrap: break-word; font-size: .92rem; }
+  .bubble.in { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
+  .bubble.out { align-self: flex-start; background: var(--card-2); border-bottom-left-radius: 6px; }
+  .bubble a { color: var(--accent); }
+  .bubble.in a { color: var(--accent-ink); }
+  .typing { align-self: flex-start; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .85rem; }
+  .typing-dots { display: inline-flex; gap: 4px; padding: 12px 14px; background: var(--card-2); border-radius: 18px; border-bottom-left-radius: 6px; }
+  .typing-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: bounce 1.2s infinite ease-in-out; }
+  .typing-dots span:nth-child(2) { animation-delay: .15s; }
+  .typing-dots span:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .typing-dots span { animation: none; opacity: .8; } }
+  .quick-replies { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .quick-reply { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 999px; padding: 5px 11px; font-size: .84rem; cursor: pointer; }
+  .quick-reply:hover { border-color: var(--accent); color: var(--accent); }
+  #chat-form { display: flex; gap: 8px; }
+  #chat-form input { flex: 1; }
+  .chat-close { display: none; }
+
+  /* Phones: the chat becomes a button that opens a sheet */
+  .chat-fab { display: none; }
+  @media (max-width: 979px) {
+    aside { position: fixed; inset: auto 0 0 0; top: auto; z-index: 20; transform: translateY(105%); transition: transform .25s ease; }
+    aside.open { transform: none; }
+    .chat { height: 78vh; border-radius: 22px 22px 0 0; box-shadow: 0 -20px 60px rgba(0, 0, 0, .5); }
+    .chat-close { display: inline-flex; position: absolute; top: 14px; right: 14px; }
+    .chat-fab { display: inline-flex; position: fixed; right: 18px; bottom: 18px; z-index: 15; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); padding: 12px 18px; }
+  }
+  @media (prefers-reduced-motion: reduce) { aside { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">K</span>Kinnect</a>
+    <span class="private">Private link: only you should open it.</span>
+  </div>
+</header>
+
+<div class="layout">
+  <main id="main" aria-live="polite">
+    <p class="muted" id="loading">Loading your people…</p>
+  </main>
+
+  <aside id="chat-panel" aria-label="Chat with Kinnect">
+    <section class="card chat">
+      <h2>Text Kinnect</h2>
+      <p class="sub">The same Kinnect you text. Replies show here.</p>
+      <button class="btn chat-close" id="chat-close" type="button">Close</button>
+      <div id="log" aria-live="polite"></div>
+      <div class="quick-replies" id="chips"></div>
+      <form id="chat-form">
+        <label for="msg" class="sr-only">Message</label>
+        <input id="msg" type="text" autocomplete="off" placeholder="MATCHES, MET 1: …, LINKEDIN 1" maxlength="1000" required>
+        <button class="btn primary" id="send" type="submit">Send</button>
+      </form>
+    </section>
+  </aside>
+</div>
+<button class="btn primary chat-fab" id="chat-fab" type="button" aria-controls="chat-panel">Text Kinnect</button>
+
+<script>
+  const token = location.pathname.split("/").filter(Boolean).pop();
+  const api = "/api/me/" + encodeURIComponent(token);
+  const main = document.getElementById("main");
+  let state = null;
+  let notice = "";  // the last action's result, shown above the list (survives re-rendering)
+  async function done(message) { notice = message; await load(); }
+  const openComposer = new Set();
+
+  // Tiny DOM helper: user text only ever goes in via textContent.
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === false || v == null) continue;
+      if (k === "class") el.className = v;
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (const kid of kids.flat()) {
+      if (kid == null || kid === false) continue;
+      el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+    }
+    return el;
+  }
+
+  async function call(path, options) {
+    const r = await fetch(api + path, options);
+    let data = {};
+    try { data = await r.json(); } catch {}
+    if (!r.ok) throw new Error(data.detail || "Something went wrong. Try again.");
+    return data;
+  }
+  const post = (path, body) => call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+  async function load() {
+    try {
+      state = await call("");
+      render();
+    } catch (e) {
+      main.replaceChildren(h("h1", {}, "Your people"), h("p", { class: "lede" }, e.message));
+    }
+  }
+
+  function copyButton(text, label) {
+    return h("button", { class: "btn", type: "button", onclick: async (ev) => {
+      try { await navigator.clipboard.writeText(text); ev.target.textContent = "Copied"; }
+      catch { ev.target.textContent = "Select and copy"; }
+      setTimeout(() => (ev.target.textContent = label), 1600);
+    } }, label);
+  }
+
+  function memoBlock(memo) {
+    return h("div", { class: "memo" },
+      h("p", {}, memo.summary),
+      h("p", { class: "muted" }, "LinkedIn note, ready to paste:"),
+      h("p", { class: "note" }, memo.linkedin_note),
+      copyButton(memo.linkedin_note, "Copy LinkedIn note"));
+  }
+
+  // "I met them": a typed note, or a voice note (recorded here, transcribed on the server).
+  function composer(p) {
+    const flash = h("p", { class: "flash", role: "status" });
+    const text = h("textarea", { placeholder: "What did you talk about? A few words is enough.", maxlength: "2000", "aria-label": "Note about " + p.name });
+    let recorder = null, chunks = [], audio = null;
+    const mic = h("button", { class: "btn", type: "button", hidden: !(state.voice && window.MediaRecorder) }, "Record a voice note");
+    mic.addEventListener("click", async () => {
+      if (recorder) { recorder.stop(); return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        chunks = []; audio = null;
+        recorder = new MediaRecorder(stream);
+        recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+        recorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          audio = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          recorder = null;
+          mic.textContent = "Record again";
+          flash.textContent = "Voice note ready. Save to transcribe it.";
+        };
+        recorder.start();
+        mic.textContent = "Stop recording";
+        flash.replaceChildren(h("span", { class: "rec" }, "● Recording…"));
+      } catch {
+        flash.textContent = "Couldn't use the microphone. Type your note instead.";
+      }
+    });
+    const save = h("button", { class: "btn primary", type: "button" }, "Save");
+    save.addEventListener("click", async () => {
+      if (recorder) recorder.stop();
+      save.disabled = true;
+      flash.textContent = audio ? "Transcribing and writing your note…" : "Writing your note…";
+      const form = new FormData();
+      form.set("person_id", p.id);
+      form.set("note", text.value.trim());
+      if (audio) {
+        const ext = (audio.type.split("/")[1] || "webm").split(";")[0];
+        form.set("audio", audio, "note." + (ext === "mp4" ? "m4a" : ext));
+      }
+      try {
+        await call("/met", { method: "POST", body: form });
+        openComposer.delete(p.id);
+        await done("Saved your note about " + p.name + ".");
+      } catch (e) {
+        flash.textContent = e.message;
+        save.disabled = false;
+      }
+    });
+    return h("div", { class: "composer" }, text, h("div", { class: "actions" }, mic, save,
+      h("button", { class: "btn", type: "button", onclick: () => { openComposer.delete(p.id); render(); } }, "Cancel")), flash);
+  }
+
+  function personCard(p) {
+    const flash = h("p", { class: "flash", role: "status" });
+    const actions = h("div", { class: "actions" });
+    actions.append(h("button", { class: "btn" + (p.met ? "" : " primary"), type: "button",
+      onclick: () => { openComposer.add(p.id); render(); } }, p.met ? "Update note" : "I met them"));
+    if (p.demo) {
+      actions.append(h("span", { class: "tag" }, "Demo profile: no LinkedIn"));
+    } else if (p.linkedin.status === "shared") {
+      actions.append(h("a", { class: "btn", href: p.linkedin.url, target: "_blank", rel: "noopener noreferrer" }, "Open LinkedIn ↗"));
+    } else if (p.linkedin.status === "asked") {
+      actions.append(h("span", { class: "tag" }, "LinkedIn requested"));
+    } else {
+      actions.append(h("button", { class: "btn", type: "button", onclick: async (ev) => {
+        ev.target.disabled = true;
+        try { await done((await post("/linkedin-request", { person_id: p.id })).message); }
+        catch (e) { flash.textContent = e.message; ev.target.disabled = false; }
+      } }, "Ask for LinkedIn"));
+    }
+    if (p.met) actions.append(h("span", { class: "tag ok" }, "✓ Met"));
+    return h("article", { class: "card person" },
+      h("div", { class: "person-top" },
+        p.n ? h("span", { class: "num", "aria-label": "Number " + p.n }, p.n) : null,
+        h("div", {}, h("div", { class: "who" }, p.label), h("p", { class: "why" }, p.why))),
+      h("div", { class: "opener" }, h("small", {}, "Open with"), "“" + p.opener + "”"),
+      actions,
+      openComposer.has(p.id) ? composer(p) : null,
+      p.memo && !openComposer.has(p.id) ? memoBlock(p.memo) : null,
+      flash);
+  }
+
+  function requestCard(r) {
+    const flash = h("p", { class: "flash", role: "status" });
+    const answer = async (share, linkedin) => {
+      try { await done((await post("/answer", { request_id: r.id, share, linkedin })).message); }
+      catch (e) { flash.textContent = e.message; }
+    };
+    const kids = [h("p", {}, r.from + " would like your LinkedIn.")];
+    if (state.me.linkedin) {
+      kids.push(h("button", { class: "btn primary", type: "button", onclick: () => answer(true) }, "Share it"));
+    } else {
+      const input = h("input", { type: "url", placeholder: "linkedin.com/in/you", "aria-label": "Your LinkedIn link" });
+      kids.push(input, h("button", { class: "btn primary", type: "button", onclick: () => answer(true, input.value) }, "Share"));
+    }
+    kids.push(h("button", { class: "btn", type: "button", onclick: () => answer(false) }, "No thanks"), flash);
+    return h("div", { class: "card request" }, ...kids);
+  }
+
+  function settings() {
+    const input = h("input", { type: "url", value: state.me.linkedin, placeholder: "linkedin.com/in/you", "aria-label": "Your LinkedIn link" });
+    const flash = h("p", { class: "flash", role: "status" });
+    const form = h("form", {}, input, h("button", { class: "btn", type: "submit" }, "Save"));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try { await post("/linkedin", { linkedin: input.value }); flash.textContent = "Saved."; state.me.linkedin = input.value; }
+      catch (err) { flash.textContent = err.message; }
+    });
+    return h("section", { class: "card settings" },
+      h("div", {}, h("strong", {}, "Your LinkedIn"), h("p", { class: "muted", style: "margin:2px 0 0" },
+        "Only shared with someone when you say yes to their request. Your number is never shared.")),
+      form, flash);
+  }
+
+  function render() {
+    const s = state, kids = [];
+    kids.push(h("h1", {}, "Hi " + s.me.name + ", here are your people"));
+    if (notice) kids.push(h("p", { class: "notice", role: "status" }, notice));
+    kids.push(h("p", { class: "lede" }, "At " + s.me.event + ". Find them in the room by name and use the “Open with” line. After you meet, tap “I met them” to save a note and get a LinkedIn note to send."));
+    if (s.incoming.length) kids.push(h("div", { class: "requests" }, s.incoming.map(requestCard)));
+
+    kids.push(h("h2", {}, s.people.length ? (s.strong ? "Best fit first" : "No strong fit yet, but here's who's there") : "No real people yet"));
+    if (s.people.length) {
+      kids.push(h("div", { class: "people" }, s.people.map(personCard)));
+      if (s.more) kids.push(h("p", { class: "muted" }, "+" + s.more + " more at " + s.me.event + "."));
+    } else {
+      kids.push(h("div", { class: "card empty" }, "Real people at " + s.me.event + " show up here as they join. You'll get a text when someone who fits does."));
+    }
+    if (s.demos.length) {
+      kids.push(h("h2", {}, "Bots for demo"));
+      kids.push(h("div", { class: "people" }, s.demos.map(personCard)));
+    }
+    if (s.met.length) {
+      kids.push(h("h2", {}, "People I met"));
+      kids.push(h("div", { class: "people" }, s.met.map((m) =>
+        h("article", { class: "card person" }, h("div", { class: "who" }, m.label), memoBlock(m)))));
+    }
+    kids.push(h("h2", {}, "Settings"), settings());
+    main.replaceChildren(...kids);
+  }
+
+  // --- Chat: same /api/brain as the landing page, as this person ---------------------
+  const log = document.getElementById("log");
+  const form = document.getElementById("chat-form");
+  const input = document.getElementById("msg");
+  const send = document.getElementById("send");
+  const chips = document.getElementById("chips");
+
+  // Links in replies (LinkedIn profiles, dashboard links) are clickable.
+  function bubble(text, cls) {
+    const el = h("div", { class: "bubble " + cls });
+    const parts = String(text).split(/(https:\/\/[^\s]+)/g);
+    for (const part of parts) {
+      if (/^https:\/\//.test(part)) el.append(h("a", { href: part, target: "_blank", rel: "noopener noreferrer" }, part));
+      else el.append(part);
+    }
+    log.append(el);
+    log.scrollTop = log.scrollHeight;
+  }
+  function showChips(list) {
+    chips.replaceChildren(...(list || []).map((label) =>
+      h("button", { class: "quick-reply", type: "button", onclick: () => { input.value = label; form.requestSubmit(); } }, label)));
+  }
+  bubble("This is the same Kinnect you text. Try MATCHES, MET 1: what you talked about, or LINKEDIN 1.", "out");
+  showChips(["MATCHES", "MET 1: ", "LINKEDIN 1"]);
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    if (/^MET 1: ?$/i.test(text)) { input.value = "MET 1: "; input.focus(); return; }
+    bubble(text, "in");
+    input.value = "";
+    send.disabled = true;
+    const typing = h("div", { class: "typing", role: "status" },
+      h("span", { class: "typing-dots", "aria-hidden": "true" }, h("span"), h("span"), h("span")), "Kinnect is typing…");
+    log.append(typing);
+    log.scrollTop = log.scrollHeight;
+    try {
+      const r = await fetch("/api/brain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, token }) });
+      const data = await r.json();
+      typing.remove();
+      bubble(r.ok ? data.reply : data.detail || "Something went wrong. Try again.", "out");
+      showChips(r.ok && data.suggestions && data.suggestions.length ? data.suggestions : ["MATCHES", "LINKEDIN 1"]);
+      load();  // MET and LINKEDIN by chat show up on the dashboard too
+    } catch {
+      typing.remove();
+      bubble("Couldn't reach Kinnect. Try again.", "out");
+    } finally {
+      send.disabled = false;
+      input.focus();
+    }
+  });
+
+  const panel = document.getElementById("chat-panel");
+  const fab = document.getElementById("chat-fab");
+  fab.addEventListener("click", () => { panel.classList.add("open"); fab.hidden = true; input.focus(); });
+  document.getElementById("chat-close").addEventListener("click", () => { panel.classList.remove("open"); fab.hidden = false; fab.focus(); });
+
+  load();
+</script>
+</body>
+</html>
