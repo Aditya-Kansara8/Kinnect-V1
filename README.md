@@ -83,7 +83,7 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
   - `why_lines`: the reason in heads-up texts;
   - `memo`: the two-sentence summary and LinkedIn note for "I met them" notes.
 - **Embeddings** stay on the `LLM_*` provider (`LLM.embed`). Without `LLM_API_KEY` there's no vector similarity, and matching uses role fit and tags.
-- **Timing:** each call is timed in `LLM._json` and collected per message by `track_model_calls()`. `POST /api/brain` returns `model` and `latency_ms` (total for that reply). The browser demo shows them under the reply as a NebiusModelBadge: "Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in 812 ms". Texted replies log the same line. Replies that needed no model call (most questions) have no badge.
+- **Timing:** each call is timed in `LLM._json` and collected per message by `track_model_calls()`. `POST /api/brain` returns `model` and `latency_ms` (total for that reply). Every reply that used a model logs "Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in 812 ms". The browser demo no longer shows this line (a tester read it as debug output); it carries a quiet "written by Qwen on Nebius Token Factory" note instead.
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
@@ -132,7 +132,7 @@ Re-run `supabase/schema.sql` for v5: it changes `match_people` and adds `count_t
 
 ## What's new in v4
 
-- **Nebius Token Factory** builds every profile and match reason with `Qwen/Qwen3-30B-A3B-Instruct-2507`. The browser demo shows "Answered by <model> in <ms> ms", and texted replies log the same line.
+- **Nebius Token Factory** builds every profile and match reason with `Qwen/Qwen3-30B-A3B-Instruct-2507`. Each reply logs "Answered by <model> in <ms> ms"; the browser demo credits Nebius under the chat.
 - **Related roles fit:** ML, AI, LLM and gen AI count as one field, and developer = engineer, so an ML engineer matches someone who wants an AI engineer.
 - **Never "alone" by mistake:** if people are at your event but none is a strong fit, Kinnect says so and shows who's there, instead of "You're one of the first".
 - **Honest reasons:** match lines only mention interests both people really share. Otherwise they suggest what to ask.
@@ -171,6 +171,8 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 37 | Browser demo showed "Answered by Qwen… in 4227 ms" under replies, which read as debug output | Timing kept in the logs only; a quiet "written by Qwen on Nebius" note under the chat | v8 |
+| 36 | After the last question: "4 demo profiles fit you"; then MATCHES said "No strong fit yet" and listed real people too | The last-question reply counts the same way as MATCHES: real people at the event first, then demo profiles | v8 |
 | 35 | Voice notes failed live (Whisper call rejected), a half-working feature | Removed recording and Whisper entirely; notes are typed, with a tip to use the keyboard mic | v8 |
 | 34 | Live, most "Open with" lines were plain fallbacks: Qwen answered only the first of several matches | Matches numbered with a count; one more call for any it skips; replies parsed more leniently | v8 |
 | 33 | Fallback reason said "you want to meet founderss" | Plural built from the singular | v8 |

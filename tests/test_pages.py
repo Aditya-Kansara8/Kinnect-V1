@@ -69,8 +69,8 @@ def test_committed_qr_encodes_the_sms_link():
     assert re.search(r'viewBox="0 0 37 37"', QR_FILE.read_text())
 
 
-def test_demo_has_nebius_model_badge(client):
+def test_demo_hides_model_timing_but_credits_nebius(client):
+    # Review: "hide the debug line 'Answered by Qwen... in 4227 ms'". Timing stays in the logs.
     html = client.get("/").text
-    assert "function NebiusModelBadge(model, ms)" in html
-    assert '"Answered by " + model + " in " + ms + " ms"' in html
-    assert "if (r.ok && data.model) NebiusModelBadge(data.model, data.latency_ms);" in html
+    assert "NebiusModelBadge" not in html and "Answered by" not in html
+    assert "Qwen on Nebius Token Factory" in html

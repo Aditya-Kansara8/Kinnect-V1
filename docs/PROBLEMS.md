@@ -382,6 +382,24 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 36. Two different counts for the same list (v8)
+
+**Problem.** A reviewer finished the browser questions and got "4 demo profiles fit you". Then MATCHES said "No strong fit yet" and listed three real people (Smty, AK, Priya) along with the bots.
+
+**Cause.** Demo attendees (+1-555 profiles) were counted as matches in the last-question reply. When only they cleared the bar, the reply said "N demo profiles fit you" and ignored the real people below the bar. MATCHES (`followups.lineup`) lists those real people first.
+
+**Fix.** When only demo profiles clear the bar and real people are at the event, the reply is now "No strong fit at {event} yet, but N others are here, plus demo profiles. Want to see who?" That matches what MATCHES shows. A test covers this exact case.
+
+---
+
+## 37. Timing line in the browser demo (v8)
+
+**Problem.** "Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in 4227 ms" under replies read as debug output.
+
+**Fix.** The line is gone from the page and stays in the server logs. A quiet note under the chat credits Qwen on Nebius Token Factory.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

@@ -106,6 +106,10 @@ def test_mixed_real_and_demo_counts_only_people():
     assert you_are_in(4, "X", demo_people=4) == (
         "You're in! 4 demo profiles fit you at X, and real people will show up as they join. Want to see them?"
     )
+    # Real people below the bar are named first, so the count matches MATCHES.
+    assert you_are_in(4, "X", demo_people=4, others=3) == (
+        "You're in! No strong fit at X yet, but 3 others are here, plus demo profiles. Want to see who? Reply YES."
+    )
 
 
 def test_real_people_rank_above_demo_attendees():
@@ -118,3 +122,24 @@ def test_real_people_rank_above_demo_attendees():
     ranked = rank(me, [bot, demo, person])
     assert [c["phone"] for c in ranked] == ["+14155550111", "+1-555-0112", "+1-555-0200"]
     assert ranked[1]["score"] > ranked[0]["score"]  # the demo fits better, but people come first
+
+
+def test_done_message_agrees_with_matches_when_only_demos_clear_the_bar(client):
+    """Review: "4 demo profiles fit you", then MATCHES said "No strong fit yet"
+    and listed real people. The done message now names those people first."""
+    store = client.app_state.store
+    store.people["+1-555-0113"] = {
+        "id": "bot-13", "phone": "+1-555-0113", "name": "Bot 13", "title": "Climate VC partner", "company": "Briefcase AI",
+        "source": "sms", "step": "ready", "event_key": "name:merryshipmas", "event_label": "Merry Shipmas",
+        "role": "investor", "tags": ["climate", "fintech", "ai"], "wants_roles": ["founder"], "match_everyone": False,
+    }
+    store.people["+14155550177"] = {
+        "id": "real-77", "phone": "+14155550177", "name": "Smty", "title": "Chef", "company": "Diner",
+        "source": "sms", "step": "ready", "event_key": "name:merryshipmas", "event_label": "Merry Shipmas",
+        "role": "chef", "tags": ["cooking"], "wants_roles": ["chef"], "match_everyone": False,
+    }
+    last = onboard(client, "web-review-v8", "Merry Shipmas", "founder building climate software")
+    assert last[-1] == ("You're in! No strong fit at Merry Shipmas yet, but 1 other person is here, "
+                        "plus demo profiles. Want to see who? Reply YES.")
+    top = web(client, "web-review-v8", "yes")
+    assert top.startswith("No strong fit at Merry Shipmas yet") and "Smty" in top and "Bot 13" in top

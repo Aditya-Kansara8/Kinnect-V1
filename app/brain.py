@@ -140,6 +140,11 @@ def you_are_in(count: int, event: str, demo: bool = False, others: int = 0, demo
     `others`: real people at the event who don't clear the bar.
     `demo`: match-everyone bots are around to show examples."""
     humans = count - demo_people
+    if count and not humans and others:
+        # Demo profiles clear the bar but no real person does: lead with the
+        # real people, the same way the MATCHES list does.
+        who = "1 other person is" if others == 1 else f"{others} others are"
+        return f"You're in! No strong fit at {event} yet, but {who} here, plus demo profiles. Want to see who? Reply YES."
     if count and not humans:
         what = "1 demo profile fits" if count == 1 else f"{count} demo profiles fit"
         return f"You're in! {what} you at {event}, and real people will show up as they join. Want to see them?"
@@ -344,7 +349,8 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
             await store.upsert_person({"phone": phone, "step": "waiting"})
         reply = you_are_in(
             len(matches), me.get("event_label") or "your event",
-            demo=len(ranked) > len(matches), others=0 if matches else len(weak),
+            demo=len(ranked) > len(matches),
+            others=0 if any(not is_demo(m) for m in matches) else len([w for w in weak if not is_demo(w)]),
             demo_people=sum(is_bot_phone(m.get("phone")) for m in matches),
         )
 

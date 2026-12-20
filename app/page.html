@@ -96,6 +96,7 @@
   .apps { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 18px; padding: 36px 24px; }
   .apps p { margin: 0; color: var(--muted); }
   .apps h2 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.6rem); }
+  .powered { margin: 10px 0 0; text-align: center; font-size: .75rem; color: var(--muted, #9aa0b4); }
   .badges { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
   .badge {
     display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
@@ -173,8 +174,6 @@
   .quick-replies:empty { display: none; }
   .quick-reply { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 999px; padding: 6px 13px; font: inherit; font-size: .88rem; cursor: pointer; }
   .quick-reply:hover, .quick-reply:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
-  .nebius-model-badge { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: -2px 0 2px 4px; padding: 2px 9px; border: 1px solid var(--line, #2a2f40); border-radius: 999px; font-size: .72rem; color: var(--muted, #9aa0b4); font-variant-numeric: tabular-nums; }
-  .nebius-model-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #5ee0c5; }
   #tester { display: flex; gap: 8px; }
   #msg {
     flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px;
@@ -271,6 +270,7 @@
           <button id="send" type="submit">Send</button>
         </form>
         <button class="reset" id="reset" type="button">Start a new test conversation</button>
+        <p class="powered">Profiles and match lines written by Qwen on Nebius Token Factory.</p>
       </div>
     </div>
   </section>
@@ -459,15 +459,6 @@
     if (el) el.remove();
   }
 
-  // NebiusModelBadge: "Answered by <model> in <ms> ms" under a reply a model built.
-  function NebiusModelBadge(model, ms) {
-    const el = document.createElement("span");
-    el.className = "nebius-model-badge";
-    el.dataset.model = model;
-    el.textContent = "Answered by " + model + " in " + ms + " ms";
-    log.appendChild(el);
-    log.scrollTop = log.scrollHeight;
-  }
 
   // Quick replies: tap one to send it (e.g. the event name, or YES).
   const chips = document.getElementById("chips");
@@ -510,7 +501,6 @@
       const data = await r.json();
       hideTyping();
       bubble(r.ok ? data.reply : (r.status === 429 && data.detail) || "Something went wrong. Try again.", "out");
-      if (r.ok && data.model) NebiusModelBadge(data.model, data.latency_ms);
       showChips(r.ok ? data.suggestions : []);
       showProgress(r.ok ? data.progress : null);
     } catch {
