@@ -468,3 +468,33 @@ def test_match_copy_asks_again_for_matches_the_model_skipped():
     out = asyncio.run(go())
     assert asked == [3, 2]
     assert [o[0] for o in out] == ["why 1-1", "why 2-1", "why 2-2"] and all(o[2] for o in out)
+
+
+def test_voice_reason_names_the_cause():
+    from app.llm import _voice_reason
+    assert "credit" in _voice_reason(429, "insufficient_quota")
+    assert "LLM_API_KEY" in _voice_reason(401, "invalid_api_key")
+    assert "couldn't read" in _voice_reason(400, None)
+    assert "didn't answer" in _voice_reason(None, None)
+
+
+def test_transcribe_failure_logs_status_not_content(caplog):
+    import asyncio
+    from app.llm import LLM
+
+    class Boom(Exception):
+        status_code = 429
+        body = {"code": "insufficient_quota", "message": "secret words"}
+
+    class Audio:
+        async def create(self, **kw):
+            raise Boom()
+
+    llm = LLM.__new__(LLM)
+    llm.settings = type("S", (), {"transcribe_model": "whisper-1"})()
+    llm.client = type("C", (), {"audio": type("A", (), {"transcriptions": Audio()})()})()
+    with caplog.at_level("ERROR"):
+        assert asyncio.run(llm.transcribe(b"abc", "note.webm")) is None
+    assert "status=429 code=insufficient_quota" in caplog.text
+    assert "secret words" not in caplog.text
+    assert "credit" in llm.last_transcribe_error

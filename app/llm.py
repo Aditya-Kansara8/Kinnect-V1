@@ -247,7 +247,9 @@ class LLM:
         return fallback_memo(other, event, note)
 
     async def transcribe(self, audio: bytes, filename: str) -> str | None:
-        """Speech to text with Whisper on the LLM_* provider (OpenAI). None if unavailable."""
+        """Speech to text with Whisper on the LLM_* provider (OpenAI). None if
+        unavailable; then last_transcribe_error says why."""
+        self.last_transcribe_error = "Voice notes aren't switched on (no LLM_API_KEY)."
         if not self.client or not audio:
             return None
         start = time.perf_counter()
@@ -256,12 +258,34 @@ class LLM:
                 model=self.settings.transcribe_model, file=(filename or "note.webm", audio)
             )
         except Exception as exc:
-            log.error("Transcription failed: %s", type(exc).__name__)
+            status = getattr(exc, "status_code", None)
+            body = getattr(exc, "body", None)
+            code = (body.get("code") or body.get("type")) if isinstance(body, dict) else None
+            # Status and error code only: never the audio or any text.
+            log.error("Transcription failed: %s status=%s code=%s model=%s file=%s bytes=%d",
+                      type(exc).__name__, status, code, self.settings.transcribe_model,
+                      (filename or "").rsplit(".", 1)[-1], len(audio))
+            self.last_transcribe_error = _voice_reason(status, code)
             return None
         log.info("Transcribed %d bytes with %s in %d ms", len(audio), self.settings.transcribe_model,
                  round((time.perf_counter() - start) * 1000))
         text = re.sub(r"\s+", " ", getattr(resp, "text", "") or "").strip()
         return text[:2000] or None
+
+
+def _voice_reason(status: int | None, code: str | None) -> str:
+    """Why a voice note couldn't be transcribed, in words for the person who recorded it."""
+    if status == 401:
+        return "The voice service key was rejected (check LLM_API_KEY on the server)."
+    if status == 429 and code == "insufficient_quota":
+        return "The voice service is out of credit (add billing to the OpenAI account)."
+    if status == 429:
+        return "The voice service is busy. Try again in a minute."
+    if status in (400, 415):
+        return "The voice service couldn't read that recording."
+    if status == 404:
+        return "The voice model wasn't found (check TRANSCRIBE_MODEL and LLM_BASE_URL)."
+    return "The voice service didn't answer."
 
 
 def _clean_text(text: str, n: int) -> str:

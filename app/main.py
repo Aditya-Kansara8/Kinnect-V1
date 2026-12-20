@@ -423,9 +423,10 @@ async def dashboard_met(
             raise HTTPException(status_code=413, detail="Voice notes can be up to 15 MB.")
         if data:
             text = await request.app.state.llm.transcribe(data, audio.filename or "note.webm")
-            if not text:
-                raise HTTPException(status_code=503, detail="Couldn't transcribe that. Type your note instead.")
-            transcript = text
+            if not text and not note.strip():
+                why = getattr(request.app.state.llm, "last_transcribe_error", "")
+                raise HTTPException(status_code=503, detail=f"Couldn't transcribe that. {why} Type your note instead.".replace("  ", " "))
+            transcript = text or ""
     memo = await followups.add_note(request.app.state.store, request.app.state.llm, me, other,
                                     " ".join(x for x in (note.strip(), transcript) if x))
     return JSONResponse({"memo": {k: memo[k] for k in ("summary", "linkedin_note", "transcript")}}, headers=_PRIVATE)
