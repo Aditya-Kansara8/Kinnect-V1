@@ -1,6 +1,6 @@
 # Problems we hit building Kinnect, and how we fixed them
 
-A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees), v5 (an easier first step, how to meet matches), v6 (tester closer to the top, step counter), v7 (every match listed, then "Bots for demo") and v8 ("Open with" lines, dashboard, notes, LinkedIn requests).
+A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees), v5 (an easier first step, how to meet matches), v6 (tester closer to the top, step counter), v7 (every match listed, then "Bots for demo") v8 ("Open with" lines, dashboard, notes, LinkedIn requests), v9 (example match before typing) and v10 (edit answers, organizer view, match cards).
 
 ---
 
@@ -400,11 +400,57 @@ The loader script is still there for other CSVs.
 
 ---
 
-## 38. The payoff wasn't visible before typing (v8)
+## 38. The payoff wasn't visible before typing (v9)
 
 **Problem.** A reviewer liked the chat sign-up but suggested showing "a tiny example of a finished intro card early, so first-time visitors see the payoff before they start typing." The example in the phone mockup is further down the page, below the browser demo.
 
 **Fix.** The browser demo's empty chat now holds a faded "What you'll get" card: one example match with its "Open with" line. It goes away with the first message and comes back after "Start a new test conversation".
+
+---
+
+## 39. Match lists were a wall of text in the browser (v10)
+
+**Problem.** The browser demo showed the match list exactly as an SMS: one long grey bubble. A tester called it too plain for the site.
+
+**Fix.** The browser draws the same text as cards: a number badge, name and title, the "why" line, a highlighted "Open with" box, dashed cards marked DEMO under "Bots for demo", and an "Open your dashboard" button instead of the long link. The dashboard chat does the same (without the dashboard button). Texts are unchanged, and names go in as text, never HTML.
+
+---
+
+## 40. "Did you mean …?" didn't say what NO meant (v10)
+
+**Problem.** "Merry Shipmas NYC" got "Did you mean Merry Shipmas? Reply YES, or NO to keep …". Someone who answered anything else could end up alone in a separate event, which is likely what happened to one tester.
+
+**Fix.** The question lists both events as 1 and 2 ("2. Merry Shipmas NYC (a separate event)"). 1, YES or the suggested name joins it; 2, NO or the typed name keeps theirs. The browser shows the two event names as buttons. (A first attempt merged anything containing "Shipmas" silently; it was reverted because people should choose.)
+
+---
+
+## 41. A typo meant starting over (v10)
+
+**Problem.** There was no way to fix one answer: a typo in the event or title meant RESET and all seven questions again.
+
+**Fix.** In the browser, a pencil under each answer reopens it in place, like editing a message in a chat app. Sending the fix clears the later messages and Kinnect continues from that question (`/api/brain` with `rewind`, only to a question already reached, so nobody can skip ahead). Over text, `BACK` goes back one question during sign-up, and `EDIT` afterwards shows the profile numbered 1–7 to change one answer; role, tags and embedding are rebuilt, and a new event gets the same 1-or-2 check.
+
+---
+
+## 42. The input said "Say hi" on every question (v10)
+
+**Fix.** `/api/brain` returns a `placeholder` for the current question ("Event name or Luma link", "Your name", "Your title, e.g. ML Engineer", "1 or 2", "MATCHES, EDIT or DASHBOARD"), and the browser uses it.
+
+---
+
+## 43. An event called "START" (v10)
+
+**Problem.** A tester's browser still held an old session waiting at "Which event?". Their START was saved as the event name, so they were alone and saw only demo bots, though people with the same interests were at Merry Shipmas.
+
+**Fix.** Greetings and commands (START, hi, hello, help…) at the event question repeat the greeting instead of becoming an event.
+
+---
+
+## 44. Browser testers were promised texts (v10)
+
+**Problem.** "I'll text you as soon as someone who fits joins" was shown to browser testers too, who have no phone.
+
+**Fix.** They get "Text MATCHES later to see who's joined" and, on the dashboard, "check back here as more people join". Texters keep the original. The browser/texting parity test allows exactly these lines to differ.
 
 ---
 

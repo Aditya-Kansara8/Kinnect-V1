@@ -90,10 +90,17 @@ Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
 ## What's new in v10
 
-- **Edit an answer like in a chat app.** In the browser demo, a pencil under each answer you sent reopens it in place; fix the typo and Kinnect picks up from that question (later messages are cleared). Over text: `BACK` during sign-up, `EDIT` afterwards (profile numbered 1–7, change one answer, matches rebuilt).
-- **Organizer view** at `/organizer`: live counts for an event (attendees, matches made, % with a match, top interests and roles). No names or numbers.
+- **Edit an answer like in a chat app.** In the browser demo, a pencil under each answer you sent reopens it in place; fix the typo and Kinnect picks up from that question (later messages are cleared). Over text: `BACK` during sign-up, `EDIT` afterwards (profile numbered 1–7, change one answer; role, tags and embedding rebuilt).
+- **Organizer view** at `/organizer`, linked from the nav bar: live counts for an event (attendees texted vs browser, matches made, % with a match, matches per attendee, top interests and roles). Counts only, no names or numbers.
 - **Two options when an event name is close:** "Did you mean Merry Shipmas? 1. Merry Shipmas 2. Merry Shipmas NYC", with both names as buttons.
-- **Match lists as cards** in the browser demo and dashboard chat.
+- **Match lists as cards** in the browser demo and the dashboard chat (same text as the SMS).
+- **Input hint follows the question** ("Your name", "Your title, e.g. ML Engineer", "1 or 2").
+- **Fixes:** START or hi at the event question no longer becomes an event called "START"; browser testers aren't promised a text they can't get; clearer "Private: only you" label on the dashboard and "Back to Kinnect" on the organizer page.
+
+## What's new in v9
+
+- **Example match before typing:** the browser demo opens with a "What you'll get" card (a match with its "Open with" line), gone once you start.
+- **Linq and Nebius credited** under the browser chat and in the footer.
 
 ## What's new in v8
 
@@ -179,12 +186,13 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 44 | Browser testers were told "I'll text you" with no phone to text | Browser-only wording: check back with MATCHES or on the dashboard; texters keep the text promise | v10 |
 | 43 | Sending START again at the event question made an event called "START" | Greetings and commands (START, hi, hello…) at the event question repeat the greeting instead | v10 |
 | 42 | The input still said "Say hi" during later questions | The hint follows the question ("Your name", "Your title, e.g. ML Engineer", "1 or 2"…), sent as `placeholder` by `/api/brain` | v10 |
 | 41 | A typo (e.g. in the event name) meant RESET and all 7 questions again | Browser: a pencil under each answer to retype it in place. Text: `BACK` while answering, `EDIT` once done | v10 |
 | 40 | "Did you mean …? Reply YES or NO" didn't show what NO meant | The question lists both events as 1 and 2, with buttons named after each event | v10 |
 | 39 | Match lists in the browser demo were a wall of plain text | Drawn as cards in the site's style: number, name, title, why, an "Open with" box, dashed demo cards and a dashboard button. Texts unchanged | v10 |
-| 38 | First-time visitors didn't see the payoff before typing | An example match with an "Open with" line sits in the browser demo until the first message | v8 |
+| 38 | First-time visitors didn't see the payoff before typing | An example match with an "Open with" line sits in the browser demo until the first message | v9 |
 | 37 | Browser demo showed "Answered by Qwen… in 4227 ms" under replies, which read as debug output | Timing kept in the logs only; a quiet "written by Qwen on Nebius" note under the chat | v8 |
 | 36 | After the last question: "4 demo profiles fit you"; then MATCHES said "No strong fit yet" and listed real people too | The last-question reply counts the same way as MATCHES: real people at the event first, then demo profiles | v8 |
 | 35 | Voice notes failed live (Whisper call rejected), a half-working feature | Removed recording and Whisper entirely; notes are typed, with a tip to use the keyboard mic | v8 |
