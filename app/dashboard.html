@@ -29,7 +29,9 @@
   .bar { max-width: 1240px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
   .brand-mark { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: .9rem; }
-  .private { color: var(--faint); font-size: .8rem; text-align: right; }
+  .private { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(139, 123, 255, .45); background: var(--accent-soft); color: var(--ink); font-size: .88rem; font-weight: 600; white-space: nowrap; }
+  .private svg { color: var(--accent); flex: none; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: .9rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
 
   .layout { max-width: 1240px; margin: 0 auto; padding: 24px 20px 96px; display: grid; gap: 24px; grid-template-columns: 1fr; }
   @media (min-width: 980px) { .layout { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; } }
@@ -141,7 +143,7 @@
 <header>
   <div class="bar">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">K</span>Kinnect</a>
-    <span class="private">Private link: only you should open it.</span>
+    <span class="private" title="This link is only for you. Don't share it."><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Private: only you</span>
   </div>
 </header>
 
@@ -312,9 +314,12 @@
 
   function render() {
     const s = state, kids = [];
+    const eyebrow = h("p", { class: "eyebrow" }, "Your private dashboard");
+    eyebrow.insertAdjacentHTML("afterbegin", '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>');
+    kids.push(eyebrow);
     kids.push(h("h1", {}, "Hi " + s.me.name + ", here are your people"));
     if (notice) kids.push(h("p", { class: "notice", role: "status" }, notice));
-    kids.push(h("p", { class: "lede" }, "At " + s.me.event + ". Find them in the room by name and use the “Open with” line. After you meet, tap “I met them” to save a note and get a LinkedIn note to send."));
+    kids.push(h("p", { class: "lede" }, "At " + s.me.event + ". Find them in the room by name and use the “Open with” line. After you meet, tap “I met them” to save a note and get a LinkedIn note to send. Only you can see this page, so don't share the link."));
     if (s.incoming.length) kids.push(h("div", { class: "requests" }, s.incoming.map(requestCard)));
 
     kids.push(h("h2", {}, s.people.length ? (s.strong ? "Best fit first" : "No strong fit yet, but here's who's there") : "No real people yet"));
