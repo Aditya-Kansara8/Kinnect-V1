@@ -57,9 +57,10 @@ def test_unsure_asks_and_yes_joins(client):
     web(client, sid, "hi")
     reply = web(client, sid, "Merry Shipmas NYC")
     assert reply == DID_YOU_MEAN.format(suggested="Merry Shipmas", typed="Merry Shipmas NYC")
-    assert reply == 'Did you mean Merry Shipmas? Reply YES, or NO to keep "Merry Shipmas NYC".'
+    assert reply == ("Did you mean Merry Shipmas? Which event are you at?\n1. Merry Shipmas\n"
+                     "2. Merry Shipmas NYC (a separate event)\nReply 1 or 2.")
     assert event_of(client, sid)[2] == "event_confirm"
-    assert web(client, sid, "yes") == CONFIRMED.format(event="Merry Shipmas")
+    assert web(client, sid, "1") == CONFIRMED.format(event="Merry Shipmas")
     assert event_of(client, sid) == (SHIPMAS, "Merry Shipmas", "name")
     assert client.app_state.store.people[sid]["asking"] is None
 
@@ -104,3 +105,19 @@ def test_schema_has_the_same_aliases():
     block = sql.split("insert into public.event_aliases")[1].split("on conflict")[0]
     rows = re.findall(r"\('([^']+)',\s*'([^']+)',\s*'([^']+)'\)", block)
     assert {a: (k, label) for a, k, label in rows} == EVENT_ALIASES
+
+
+@pytest.mark.parametrize("pick,expected", [
+    ("Merry Shipmas", (SHIPMAS, "Merry Shipmas", "name")),
+    ("yes", (SHIPMAS, "Merry Shipmas", "name")),
+    ("2", ("name:merryshipmasnyc", "Merry Shipmas NYC", "name")),
+    ("Merry Shipmas NYC", ("name:merryshipmasnyc", "Merry Shipmas NYC", "name")),
+    ("no", ("name:merryshipmasnyc", "Merry Shipmas NYC", "name")),
+])
+def test_did_you_mean_takes_a_number_name_or_yes_no(client, pick, expected):
+    sid = "web-unsure05"
+    web(client, sid, "hi")
+    r = client.post("/api/brain", json={"text": "Merry Shipmas NYC", "phone": sid}).json()
+    assert r["suggestions"] == ["Merry Shipmas", "Merry Shipmas NYC"]  # the two options as buttons
+    web(client, sid, pick)
+    assert event_of(client, sid) == expected

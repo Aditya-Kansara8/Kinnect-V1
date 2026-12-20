@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from . import followups, linq
 from .bots import is_bot_phone
 from .brain import handle_message
-from .event_match import FEATURED_EVENT
+from .event_match import FEATURED_EVENT, featured_event, label_for
 from .config import load_settings
 from .demo_bots import demo_bots_enabled, seed_demo_bots
 from .llm import LLM
@@ -150,9 +150,19 @@ async def brain(body: BrainIn, request: Request, background: BackgroundTasks) ->
     except Exception:
         person = None
     step = (person or {}).get("step")
+    suggestions = _suggestions(step, person)
+    if suggestions == ["1", "2"]:  # name the two events on the buttons
+        suggested = person.get("asking")
+        try:
+            label = await label_for(request.app.state.store, suggested)
+        except Exception:
+            label = None
+        label = label or (featured_event()[1] if suggested == featured_event()[0] else None)
+        if label:
+            suggestions = [label, person["event_label"]]
     return BrainOut(
         reply=result.reply, model=result.model, latency_ms=result.latency_ms,
-        suggestions=_suggestions(step), progress=_progress(person),
+        suggestions=suggestions, progress=_progress(person),
     )
 
 
@@ -173,8 +183,10 @@ def _progress(person: dict | None) -> dict[str, int] | None:
     return {"step": QUESTION_STEPS.index(step) + 1, "total": len(QUESTION_STEPS)}
 
 
-def _suggestions(step: str | None) -> list[str]:
+def _suggestions(step: str | None, person: dict | None = None) -> list[str]:
     """Quick replies for the step the browser tester is on now."""
+    if step == "event_confirm" and person and person.get("event_key"):
+        return ["1", "2"]  # "Did you mean …?" lists the two events as 1 and 2
     if step == "event":
         return [FEATURED_EVENT, "Not sure"]
     if step == "event_confirm":

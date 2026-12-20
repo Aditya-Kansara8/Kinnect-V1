@@ -55,7 +55,12 @@ ASK_EVENT_AGAIN = f"Which event are you going to? Send the Luma link or the name
 UNSURE_EVENT = "No problem. Kinnect is running at {event} tonight. Is that yours? Reply YES, or send your event's name or Luma link."
 ASK_NAME = "Got it. What's your name?"
 ASK_NAME_FOR = "Got it: {event}. What's your name?"
-DID_YOU_MEAN = 'Did you mean {suggested}? Reply YES, or NO to keep "{typed}".'
+DID_YOU_MEAN = (
+    "Did you mean {suggested}? Which event are you at?\n"
+    "1. {suggested}\n"
+    "2. {typed} (a separate event)\n"
+    "Reply 1 or 2."
+)
 CONFIRMED = "Great, {event}. What's your name?"
 KEPT = "OK, {event}. What's your name?"
 ASK_TITLE = "Nice to meet you, {first}! What's your current title?"
@@ -164,6 +169,10 @@ def you_are_in(count: int, event: str, demo: bool = False, others: int = 0, demo
 
 
 NO_WORDS = {"no", "n", "nope", "nah", "keep", "keepit", "nokeepit", "notquite"}
+
+
+def _plain(text: str | None) -> str:
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
 
 
 async def _choose_event(store: Store, phone: str, text: str) -> str:
@@ -276,10 +285,18 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
     if step == "event_confirm":
         suggested = person.get("asking")
         typed = person.get("event_label") or "your event"
+        label = (await label_for(store, suggested) if suggested else None) or (
+            featured_event()[1] if suggested == featured_event()[0] else typed
+        )
+        # Two options when they typed an event: 1 (or its name) is the suggestion,
+        # 2 (or the name they typed) keeps theirs.
+        picked = _plain(text)
+        two = bool(person.get("event_key"))
+        if two and picked in ("1", _plain(label)):
+            text, command = "yes", "yes"
+        elif two and picked in ("2", _plain(typed)):
+            command = "no"
         if suggested and is_yes(text):
-            label = await label_for(store, suggested) or (
-                featured_event()[1] if suggested == featured_event()[0] else typed
-            )
             await store.upsert_person(
                 {"phone": phone, "event_key": suggested, "event_label": label, "asking": None, "step": "name"}
             )
