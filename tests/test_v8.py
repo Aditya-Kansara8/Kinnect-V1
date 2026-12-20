@@ -432,7 +432,39 @@ def test_match_copy_accepts_the_shapes_models_send():
         ("You both do RAG.", "Which retriever?", True), ("They play chess.", "Blitz or classical?", True)]
     fenced = '```json\n{"results": [{"why": "A", "open_with": "B?"}, {"why": "C", "opener": "D?"}]}\n```'
     assert [x[2] for x in asyncio.run(_llm_replying(fenced)(me, two))] == [True, True]
-    # One item missing its opener: that one falls back (and isn't saved), the other is kept.
+    # An item missing its opener isn't used; the retry (same reply here) fills that gap.
     partial = json.dumps({"matches": [{"why": "A", "opener": "B?"}, {"why": "C"}]})
-    out = asyncio.run(_llm_replying(partial)(me, two))
-    assert out[0] == ("A", "B?", True) and out[1][0] == "C" and out[1][2] is False
+    assert asyncio.run(_llm_replying(partial)(me, two)) == [("A", "B?", True), ("A", "B?", True)]
+    # Nothing usable at all: plain fallbacks, marked so they aren't saved.
+    assert [x[2] for x in asyncio.run(_llm_replying("sorry, no")(me, two))] == [False, False]
+
+
+def test_match_copy_asks_again_for_matches_the_model_skipped():
+    from openai import AsyncOpenAI
+
+    from app.config import Settings
+    from app.llm import LLM
+
+    asked = []
+
+    def handler(request: httpx.Request):
+        sent = json.loads(json.loads(request.content)["messages"][1]["content"])
+        asked.append(sent["count"])
+        # First call answers only match 1; the retry answers what's left.
+        items = [{"n": m["n"], "why": f"why {len(asked)}-{m['n']}", "opener": "Hi?"} for m in sent["matches"]][:1 if len(asked) == 1 else None]
+        content = json.dumps({"matches": items})
+        return httpx.Response(200, json={
+            "id": "c", "object": "chat.completion", "created": 0, "model": "m",
+            "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
+        })
+
+    llm = LLM(Settings("", "", "", "", "", "", nebius_api_key="nb"))
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
+            llm.chat_client = AsyncOpenAI(api_key="nb", base_url="https://x.example/v1", http_client=hc)
+            return await llm.match_copy({}, [{"tags": []}, {"tags": []}, {"tags": []}])
+
+    out = asyncio.run(go())
+    assert asked == [3, 2]
+    assert [o[0] for o in out] == ["why 1-1", "why 2-1", "why 2-2"] and all(o[2] for o in out)
