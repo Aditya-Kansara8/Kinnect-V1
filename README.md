@@ -27,7 +27,7 @@ In match lists and "New match" texts, people are shown by first name, title and 
 | `LINKEDIN 1` (or `LINKEDIN Priya`) | Asks them for their LinkedIn. They get a text and reply YES or NO (or send their link if they skipped it). Only on YES does it reach you. Once per pair, 5 asks an hour. Demo profiles can't be asked. |
 | `LINKEDIN linkedin.com/in/you` | Saves or changes your own LinkedIn. |
 | `DASHBOARD` | Sends your private dashboard link again. |
-| an iMessage voice memo | Transcribed with Whisper and handled as if typed. If it can't be transcribed, Kinnect asks you to type it. | The first message never contains a link: a link in a first text raises the risk of the line being flagged.
+| an iMessage voice memo | Kinnect doesn't listen to audio. It replies with a tip: tap the mic on your keyboard and talk, and your phone types it. | The first message never contains a link: a link in a first text raises the risk of the line being flagged.
 
 **Events.** A Luma link (`lu.ma/x` or `luma.com/x`, with or without `?tk=`) becomes `luma:x`. Another link becomes `url:host/path`, and a typed name becomes `name:` plus its lowercased letters and digits, so "Merry Shipmas" and "MerryShipmas" are the same event. People only match when their keys are equal, so different spellings are clubbed into one key before saving:
 
@@ -82,7 +82,6 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
   - `match_copy`: the reason and the "Open with" line for every match in a list, in one call (saved per pair, so a repeat list makes no call);
   - `why_lines`: the reason in heads-up texts;
   - `memo`: the two-sentence summary and LinkedIn note for "I met them" notes.
-- **Voice:** speech-to-text isn't offered by Token Factory, so `LLM.transcribe` uses Whisper on the `LLM_*` provider. The transcript then goes to Nebius like a typed note.
 - **Embeddings** stay on the `LLM_*` provider (`LLM.embed`). Without `LLM_API_KEY` there's no vector similarity, and matching uses role fit and tags.
 - **Timing:** each call is timed in `LLM._json` and collected per message by `track_model_calls()`. `POST /api/brain` returns `model` and `latency_ms` (total for that reply). The browser demo shows them under the reply as a NebiusModelBadge: "Answered by Qwen/Qwen3-30B-A3B-Instruct-2507 in 812 ms". Texted replies log the same line. Replies that needed no model call (most questions) have no badge.
 
@@ -96,9 +95,9 @@ Ideas brought over from the older Supabase-hackathon Kinnect, adapted so texting
 - **Saved match lines:** reasons and openers are saved per pair (`match_copy`) and reused until either profile changes, so a repeat MATCHES is instant and doesn't spend credits.
 - **Request limits:** the browser tester allows 30 messages a minute per visitor, and the dashboard 60 calls a minute, so nobody can drain the model credits.
 - **LinkedIn question (optional):** question 5 of 7. SKIP works. Nobody sees it unless they approve a request.
-- **Private dashboard** at `/me/<token>`, reached only from the link Kinnect texts after your list. Your people, best fit first, with reasons and openers; "I met them" with a typed or recorded voice note; "Ask for LinkedIn"; requests waiting on you (Share / No thanks); and "People I met" with summaries and LinkedIn notes to copy. The same chat sits on the right (a button on phones), so texting is never out of sight.
+- **Private dashboard** at `/me/<token>`, reached only from the link Kinnect texts after your list. Your people, best fit first, with reasons and openers; "I met them" with a typed note (or dictated with the keyboard mic); "Ask for LinkedIn"; requests waiting on you (Share / No thanks); and "People I met" with summaries and LinkedIn notes to copy. The same chat sits on the right (a button on phones), so texting is never out of sight.
 - **LinkedIn only with consent:** a request texts the other person, who replies YES or NO. Only on YES is their link shared. Declines are silent. Once per pair, 5 asks an hour. Numbers are never shared.
-- **Voice notes:** recorded on the dashboard or sent as an iMessage voice memo, transcribed with Whisper (`LLM_API_KEY`). Nebius Token Factory has no speech-to-text, so it still writes the summaries and LinkedIn notes.
+- **Talk instead of typing:** notes are text only. Fun fact: tap the mic on your phone's keyboard and just talk; your phone types the note, and Nebius writes the summary and LinkedIn note from it.
 - **Text commands:** `MET 1: ...`, `LINKEDIN 1`, `DASHBOARD` (see Conversation).
 
 ## What's new in v7
@@ -172,6 +171,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 35 | Voice notes failed live (Whisper call rejected), a half-working feature | Removed recording and Whisper entirely; notes are typed, with a tip to use the keyboard mic | v8 |
 | 34 | Live, most "Open with" lines were plain fallbacks: Qwen answered only the first of several matches | Matches numbered with a count; one more call for any it skips; replies parsed more leniently | v8 |
 | 33 | Fallback reason said "you want to meet founderss" | Plural built from the singular | v8 |
 | 32 | Dashboard: mic button shown with no voice support, confirmations vanished on refresh | `[hidden]` always hides; results shown in a notice above the list | v8 |
@@ -183,7 +183,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 25 | Browser testers never saw real texters (and vice versa), so results differed | One shared pool; heads-ups routed by each recipient's own source | v6 |
 | 24 | Demo profiles were counted as "people" and got a "How to meet" note | Counted as demo profiles; meeting note only when a real person is listed. Browser and texting replies tested to be identical | v6 |
 
-Still open: phone numbers appear in hosting logs through HTTP client request URLs. The exact shape of an incoming iMessage voice memo hasn't been seen yet: the first one is logged (type, mime type, keys, never the URL), and `.caf` files may need converting before Whisper accepts them.
+Still open: phone numbers appear in hosting logs through HTTP client request URLs.
 
 ## Routes
 
@@ -196,7 +196,7 @@ Still open: phone numbers appear in hosting logs through HTTP client request URL
 | `GET /` | Landing page with a Text START button and QR code, how it works, commands, the browser tester and a visit counter. |
 | `GET /me/<token>` | Private dashboard (no-store, no-referrer, noindex). 404 unless the token is a real link. |
 | `GET /api/me/<token>` | Dashboard data: your people with reasons and openers, notes, LinkedIn request states, requests waiting on you. Never phone numbers, never a LinkedIn link that wasn't approved. |
-| `POST /api/me/<token>/met` | Form: `person_id`, `note`, optional `audio` (up to 15 MB, transcribed with Whisper). Saves the note with a summary and LinkedIn note. |
+| `POST /api/me/<token>/met` | JSON: `person_id`, `note` (up to 2000 characters). Saves the note with a summary and LinkedIn note. |
 | `POST /api/me/<token>/linkedin-request` | `{"person_id"}`: ask someone in your list for their LinkedIn. |
 | `POST /api/me/<token>/answer` | `{"request_id", "share", "linkedin"?}`: yes or no to a request waiting on you. |
 | `POST /api/me/<token>/linkedin` | `{"linkedin"}`: save your own link (empty clears it). |
@@ -220,7 +220,6 @@ Set these on Render. Never commit them.
 | `FEATURED_EVENT` | Event suggested to new users who aren't sure what to type. Default `Merry Shipmas`. |
 | `NEBIUS_API_KEY` | Nebius Token Factory key. When set, profile extraction and match reasons run on Nebius. |
 | `NEBIUS_MODEL_ID` | Nebius chat model. Default `Qwen/Qwen3-30B-A3B-Instruct-2507`. |
-| `TRANSCRIBE_MODEL` | Speech-to-text model on the `LLM_*` provider for voice notes. Default `whisper-1`. Needs `LLM_API_KEY` (OpenAI); without it the mic button is hidden and voice memos get "please type it". |
 | `PUBLIC_URL` | Where the app is served, for the dashboard links Kinnect texts. Default `https://kinnect-itvg.onrender.com`. |
 | `BRAIN_RATE_LIMIT` / `DASH_RATE_LIMIT` | Requests per visitor per minute for the browser tester (default 30) and the dashboard (default 60). |
 | `EMBED_DIM` | Embedding size. Default `1536`. Must equal `vector(1536)` in `schema.sql`; embeddings of another size aren't stored. |

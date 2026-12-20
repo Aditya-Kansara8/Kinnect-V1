@@ -1,6 +1,6 @@
 # Problems we hit building Kinnect, and how we fixed them
 
-A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees), v5 (an easier first step, how to meet matches), v6 (tester closer to the top, step counter), v7 (every match listed, then "Bots for demo") and v8 ("Open with" lines, dashboard, notes, LinkedIn requests, voice).
+A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees), v5 (an easier first step, how to meet matches), v6 (tester closer to the top, step counter), v7 (every match listed, then "Bots for demo") and v8 ("Open with" lines, dashboard, notes, LinkedIn requests).
 
 ---
 
@@ -374,7 +374,14 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 35. Voice notes failed live, so they were removed (v8)
+
+**Problem.** On the live dashboard a recorded note came back "Couldn't transcribe that. Type your note instead." The Whisper call on `LLM_API_KEY` was rejected. Voice memos over iMessage were never seen working either, and `.caf` audio might have needed converting. A half-working feature is worse than none.
+
+**Fix.** Removed recording, upload and Whisper entirely (`LLM.transcribe`, `TRANSCRIBE_MODEL`, the media download and `python-multipart`). "I met them" takes a typed note as JSON, with a tip under the box: tap the mic on your keyboard and just talk, and your phone types it. An iMessage voice memo gets the same tip as a reply. Problem 29 is superseded.
+
+---
+
 ## Still open
 
-- **iMessage voice memo format.** Not yet seen live. If Linq delivers `.caf` audio, Whisper may refuse it and the memo would need converting (for example with ffmpeg) first. Until then, the reply asks them to type it.
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

@@ -24,8 +24,6 @@ class Settings:
     embed_dim: int = 1536
     nebius_api_key: str = ""
     nebius_model_id: str = NEBIUS_DEFAULT_MODEL
-    # Voice notes: Whisper on the LLM_* provider (needs LLM_API_KEY, e.g. OpenAI).
-    transcribe_model: str = "whisper-1"
     # Where the app is served; used for the dashboard links Kinnect texts.
     public_url: str = DEFAULT_PUBLIC_URL
 
@@ -75,6 +73,5 @@ def load_settings() -> Settings:
         # Profile extraction and "why" lines go to Nebius Token Factory when set.
         nebius_api_key=os.getenv("NEBIUS_API_KEY", "").strip(),
         nebius_model_id=os.getenv("NEBIUS_MODEL_ID", "").strip() or NEBIUS_DEFAULT_MODEL,
-        transcribe_model=os.getenv("TRANSCRIBE_MODEL", "").strip() or "whisper-1",
         public_url=(os.getenv("PUBLIC_URL", "").strip() or DEFAULT_PUBLIC_URL).rstrip("/"),
     )

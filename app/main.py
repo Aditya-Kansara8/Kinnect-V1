@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -33,8 +33,7 @@ PAGE = (Path(__file__).parent / "page.html").read_text(encoding="utf-8")
 QR_PAGE = (Path(__file__).parent / "qr.html").read_text(encoding="utf-8")
 DASH_PAGE = (Path(__file__).parent / "dashboard.html").read_text(encoding="utf-8")
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
-MAX_AUDIO_BYTES = 15 * 1024 * 1024
-VOICE_FALLBACK = "I couldn't listen to that voice memo. Could you type it instead? The mic on your keyboard works too."
+VOICE_FALLBACK = "I can't listen to voice memos. Tip: tap the mic on your keyboard and just talk, and your phone types it for you."
 # Static QR for sms:+14152945508?&body=START (regenerate with scripts/make_qr.py).
 QR_SVG = (Path(__file__).parent / "static" / "qr-start.svg").read_text(encoding="utf-8")
 WEB_ID_RE = re.compile(r"^web-[A-Za-z0-9-]{6,64}$")
@@ -71,7 +70,7 @@ async def lifespan(app: FastAPI):
     app.state.seen_events = OrderedDict()
     # Browser-tester messages per visitor per minute (each can call a paid model).
     app.state.brain_limit = RateLimiter(_env_int("BRAIN_RATE_LIMIT", 30))
-    # Dashboard API calls per visitor per minute (notes and voice call paid models too).
+    # Dashboard API calls per visitor per minute (notes call the model too).
     app.state.dash_limit = RateLimiter(_env_int("DASH_RATE_LIMIT", 60))
     if demo_bots_enabled():
         try:
@@ -223,19 +222,12 @@ async def incoming(request: Request, background: BackgroundTasks) -> JSONRespons
     if text:
         background.add_task(_reply_by_text, request.app, phone, text)
     else:
-        background.add_task(_reply_to_voice, request.app, phone, audio[0])
+        background.add_task(_reply_to_voice, request.app, phone)
     return JSONResponse({"ok": True})
 
 
-async def _reply_to_voice(app: FastAPI, phone: str, audio: dict[str, str]) -> None:
-    """An iMessage voice memo: transcribe it and treat it as if they'd typed it."""
-    data = await linq.download(app.state.client, app.state.settings, audio["url"], MAX_AUDIO_BYTES)
-    log.info("Linq voice memo: mime=%s file=%s bytes=%s", audio.get("mime_type"),
-             audio.get("filename", "").rsplit(".", 1)[-1], len(data) if data else None)
-    text = await app.state.llm.transcribe(data, audio.get("filename") or "voice.m4a") if data else None
-    if text:
-        await _reply_by_text(app, phone, text)
-        return
+async def _reply_to_voice(app: FastAPI, phone: str) -> None:
+    """An iMessage voice memo: Kinnect doesn't listen to audio, so point them to keyboard dictation."""
     if not is_bot_phone(phone):
         await app.state.store.log_turn(phone, "in", "[voice memo]", "sms")
         await app.state.store.log_turn(phone, "out", VOICE_FALLBACK, "sms")
@@ -327,6 +319,10 @@ class PersonRef(BaseModel):
     person_id: str = Field(..., max_length=64)
 
 
+class MetNote(PersonRef):
+    note: str = Field("", max_length=2000)
+
+
 class Answer(BaseModel):
     request_id: int
     share: bool
@@ -400,35 +396,16 @@ async def dashboard_data(token: str, request: Request) -> JSONResponse:
     _limit(request)
     me = await _finished_owner(request, token)
     data = await followups.board(request.app.state.store, request.app.state.llm, me)
-    data["voice"] = request.app.state.llm.client is not None
     return JSONResponse(data, headers=_PRIVATE)
 
 
 @app.post("/api/me/{token}/met")
-async def dashboard_met(
-    token: str,
-    request: Request,
-    person_id: str = Form(..., max_length=64),
-    note: str = Form("", max_length=2000),
-    audio: UploadFile | None = File(None),
-) -> JSONResponse:
-    """I met them: a typed note, or a voice note transcribed with Whisper."""
+async def dashboard_met(token: str, body: MetNote, request: Request) -> JSONResponse:
+    """I met them: save a typed note with a summary and LinkedIn note."""
     _limit(request)
     me = await _finished_owner(request, token)
-    other = await _in_my_list(request, me, person_id)
-    transcript = ""
-    if audio is not None:
-        data = await audio.read(MAX_AUDIO_BYTES + 1)
-        if len(data) > MAX_AUDIO_BYTES:
-            raise HTTPException(status_code=413, detail="Voice notes can be up to 15 MB.")
-        if data:
-            text = await request.app.state.llm.transcribe(data, audio.filename or "note.webm")
-            if not text and not note.strip():
-                why = getattr(request.app.state.llm, "last_transcribe_error", "")
-                raise HTTPException(status_code=503, detail=f"Couldn't transcribe that. {why} Type your note instead.".replace("  ", " "))
-            transcript = text or ""
-    memo = await followups.add_note(request.app.state.store, request.app.state.llm, me, other,
-                                    " ".join(x for x in (note.strip(), transcript) if x))
+    other = await _in_my_list(request, me, body.person_id)
+    memo = await followups.add_note(request.app.state.store, request.app.state.llm, me, other, body.note.strip())
     return JSONResponse({"memo": {k: memo[k] for k in ("summary", "linkedin_note", "transcript")}}, headers=_PRIVATE)
 
 

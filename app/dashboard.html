@@ -65,7 +65,7 @@
     padding: 10px 12px; font: inherit;
   }
   textarea { min-height: 84px; resize: vertical; }
-  .rec { color: #ff6b6b; font-size: .85rem; }
+  .tip { margin: 0; font-size: .85rem; }
   .memo { margin-top: 14px; padding: 12px 14px; border-left: 3px solid var(--accent); background: var(--bg-2); border-radius: 0 12px 12px 0; }
   .memo p { margin: 0 0 8px; }
   .memo .note { white-space: pre-wrap; }
@@ -202,47 +202,17 @@
       copyButton(memo.linkedin_note, "Copy LinkedIn note"));
   }
 
-  // "I met them": a typed note, or a voice note (recorded here, transcribed on the server).
+  // "I met them": a typed note. Tip: the mic on your phone's keyboard turns speech into text.
   function composer(p) {
     const flash = h("p", { class: "flash", role: "status" });
     const text = h("textarea", { placeholder: "What did you talk about? A few words is enough.", maxlength: "2000", "aria-label": "Note about " + p.name });
-    let recorder = null, chunks = [], audio = null;
-    const mic = h("button", { class: "btn", type: "button", hidden: !(state.voice && window.MediaRecorder) }, "Record a voice note");
-    mic.addEventListener("click", async () => {
-      if (recorder) { recorder.stop(); return; }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        chunks = []; audio = null;
-        recorder = new MediaRecorder(stream);
-        recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-        recorder.onstop = () => {
-          stream.getTracks().forEach((t) => t.stop());
-          audio = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-          recorder = null;
-          mic.textContent = "Record again";
-          flash.textContent = "Voice note ready. Save to transcribe it.";
-        };
-        recorder.start();
-        mic.textContent = "Stop recording";
-        flash.replaceChildren(h("span", { class: "rec" }, "● Recording…"));
-      } catch {
-        flash.textContent = "Couldn't use the microphone. Type your note instead.";
-      }
-    });
+    const tip = h("p", { class: "muted tip" }, "Fun fact: tap the mic on your keyboard and just talk. Your phone types the note for you.");
     const save = h("button", { class: "btn primary", type: "button" }, "Save");
     save.addEventListener("click", async () => {
-      if (recorder) recorder.stop();
       save.disabled = true;
-      flash.textContent = audio ? "Transcribing and writing your note…" : "Writing your note…";
-      const form = new FormData();
-      form.set("person_id", p.id);
-      form.set("note", text.value.trim());
-      if (audio) {
-        const ext = (audio.type.split("/")[1] || "webm").split(";")[0];
-        form.set("audio", audio, "note." + (ext === "mp4" ? "m4a" : ext));
-      }
+      flash.textContent = "Writing your note…";
       try {
-        await call("/met", { method: "POST", body: form });
+        await post("/met", { person_id: p.id, note: text.value.trim() });
         openComposer.delete(p.id);
         await done("Saved your note about " + p.name + ".");
       } catch (e) {
@@ -250,7 +220,7 @@
         save.disabled = false;
       }
     });
-    return h("div", { class: "composer" }, text, h("div", { class: "actions" }, mic, save,
+    return h("div", { class: "composer" }, text, tip, h("div", { class: "actions" }, save,
       h("button", { class: "btn", type: "button", onclick: () => { openComposer.delete(p.id); render(); } }, "Cancel")), flash);
   }
 

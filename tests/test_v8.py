@@ -122,7 +122,7 @@ def test_browser_tester_is_rate_limited(client):
 
 # --- Part 2: LinkedIn question, follow-ups, dashboard, voice ------------------------
 
-from app import followups, linq  # noqa: E402
+from app import followups, linq, main  # noqa: E402
 from app.brain import ASK_INTERESTS, ASK_LINKEDIN, ASK_LINKEDIN_AGAIN  # noqa: E402
 from tests.test_app import signed, text_in  # noqa: E402
 
@@ -258,7 +258,7 @@ def test_dashboard_shows_people_without_phone_numbers(client):
     data = client.get(f"/api/me/{token}").json()
     raw = json.dumps(data)
     assert "+1415" not in raw and "priya-s" not in raw  # no numbers, no unshared LinkedIn
-    assert data["me"]["name"] == "Grace" and data["voice"] is True
+    assert data["me"]["name"] == "Grace" and "voice" not in data
     priya = data["people"][0]
     assert (priya["n"], priya["name"], priya["why"], priya["opener"]) == (1, "Priya", "why-investor", "open-investor")
     assert priya["linkedin"] == {"status": "none"} and priya["met"] is False
@@ -272,12 +272,11 @@ def test_dashboard_notes_requests_and_answers(client):
     grace, priya_t = token_of(client, "+14155550832"), token_of(client, "+14155550831")
     pid = client.get(f"/api/me/{grace}").json()["people"][0]["id"]
 
-    # Typed note, then a voice note (the fake model "transcribes" the bytes).
-    r = client.post(f"/api/me/{grace}/met", data={"person_id": pid, "note": "evals"})
-    assert r.json()["memo"]["summary"] == "summary: evals"
-    r = client.post(f"/api/me/{grace}/met", data={"person_id": pid},
-                    files={"audio": ("note.webm", b"we talked about evals", "audio/webm")})
+    # A typed note (dictated with the keyboard mic looks the same to the server).
+    r = client.post(f"/api/me/{grace}/met", json={"person_id": pid, "note": "we talked about evals"})
+    assert r.json()["memo"]["summary"] == "summary: we talked about evals"
     assert r.json()["memo"]["transcript"] == "we talked about evals"
+    assert client.post(f"/api/me/{grace}/met", json={"person_id": pid, "note": "x" * 2001}).status_code == 422
     assert client.get(f"/api/me/{grace}").json()["met"][0]["linkedin_note"].startswith("Hi Priya")
 
     # Ask for Priya's LinkedIn from the dashboard; she answers on hers with a link.
@@ -310,22 +309,15 @@ def test_dashboard_chat_talks_as_that_person(client):
     assert client.post("/api/brain", json={"text": "hi", "token": "bad-token-0000000000"}).status_code == 404
 
 
-def test_imessage_voice_memo_is_transcribed_and_answered(client, monkeypatch):
-    async def fake_download(_c, _s, url, max_bytes):
-        return b"MATCHES" if url == "https://cdn.linqapp.com/v/1.m4a" else None
-
-    monkeypatch.setattr(linq, "download", fake_download)
-    finish_sms(client, "+14155550851", "climate vc partner", "Priya")
+def test_imessage_voice_memo_points_to_keyboard_dictation(client):
     finish_sms(client, "+14155550852", "founder building climate software", "Grace")
-    for url, n in (("https://cdn.linqapp.com/v/1.m4a", 1), ("https://cdn.linqapp.com/v/2.caf", 2)):
-        body = {"event_type": "message.received", "event_id": f"voice-{n}", "data": {
-            "direction": "inbound", "sender_handle": {"handle": "+14155550852"},
-            "parts": [{"type": "media", "url": url, "mime_type": "audio/x-m4a"}]}}
-        raw, headers = signed(body, f"voice-{n}")
-        assert client.post("/incoming", content=raw, headers=headers).status_code == 200
-        if n == 1:
-            assert texts_to(client, "+14155550852")[-1].startswith("Your match at lu.ma/v8t:")
-    assert texts_to(client, "+14155550852")[-1].startswith("I couldn't listen to that voice memo.")
+    body = {"event_type": "message.received", "event_id": "voice-1", "data": {
+        "direction": "inbound", "sender_handle": {"handle": "+14155550852"},
+        "parts": [{"type": "media", "url": "https://cdn.linqapp.com/v/1.m4a", "mime_type": "audio/x-m4a"}]}}
+    raw, headers = signed(body, "voice-1")
+    assert client.post("/incoming", content=raw, headers=headers).status_code == 200
+    assert texts_to(client, "+14155550852")[-1] == main.VOICE_FALLBACK
+    assert "mic on your keyboard" in main.VOICE_FALLBACK
 
 
 def test_parse_message_finds_audio_parts():
@@ -468,33 +460,3 @@ def test_match_copy_asks_again_for_matches_the_model_skipped():
     out = asyncio.run(go())
     assert asked == [3, 2]
     assert [o[0] for o in out] == ["why 1-1", "why 2-1", "why 2-2"] and all(o[2] for o in out)
-
-
-def test_voice_reason_names_the_cause():
-    from app.llm import _voice_reason
-    assert "credit" in _voice_reason(429, "insufficient_quota")
-    assert "LLM_API_KEY" in _voice_reason(401, "invalid_api_key")
-    assert "couldn't read" in _voice_reason(400, None)
-    assert "didn't answer" in _voice_reason(None, None)
-
-
-def test_transcribe_failure_logs_status_not_content(caplog):
-    import asyncio
-    from app.llm import LLM
-
-    class Boom(Exception):
-        status_code = 429
-        body = {"code": "insufficient_quota", "message": "secret words"}
-
-    class Audio:
-        async def create(self, **kw):
-            raise Boom()
-
-    llm = LLM.__new__(LLM)
-    llm.settings = type("S", (), {"transcribe_model": "whisper-1"})()
-    llm.client = type("C", (), {"audio": type("A", (), {"transcriptions": Audio()})()})()
-    with caplog.at_level("ERROR"):
-        assert asyncio.run(llm.transcribe(b"abc", "note.webm")) is None
-    assert "status=429 code=insufficient_quota" in caplog.text
-    assert "secret words" not in caplog.text
-    assert "credit" in llm.last_transcribe_error

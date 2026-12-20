@@ -33,7 +33,5 @@ services:
         sync: false
       - key: NEBIUS_MODEL_ID
         sync: false
-      - key: TRANSCRIBE_MODEL
-        sync: false
       - key: PUBLIC_URL
         sync: false

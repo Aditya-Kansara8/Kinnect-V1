@@ -47,10 +47,7 @@ class FakeLLM:
     async def memo(self, me, other, event, note):
         return f"summary: {note}", f"Hi {(other.get('name') or '').split()[0]}, great meeting you at {event}!"
 
-    async def transcribe(self, audio, filename):
-        return audio.decode() if audio else None
-
-    client = object()  # voice notes available
+    client = object()
 
 
 @pytest.fixture

@@ -102,28 +102,6 @@ def parse_inbound(event: dict[str, Any]) -> tuple[str, str] | None:
     return found[0], found[1]
 
 
-async def download(client: httpx.AsyncClient, settings: Settings, url: str, max_bytes: int) -> bytes | None:
-    """Fetch inbound media. The URL is presigned; if Linq wants auth, retry with the token."""
-    for headers in ({}, {"Authorization": f"Bearer {settings.linq_api_token}"} if settings.linq_api_token else None):
-        if headers is None:
-            break
-        try:
-            r = await client.get(url, headers=headers, timeout=20, follow_redirects=True)
-        except httpx.HTTPError as exc:
-            log.error("media download failed: %s", type(exc).__name__)
-            return None
-        if r.status_code in (401, 403):
-            continue
-        if r.status_code >= 400:
-            log.error("media download failed: HTTP %s", r.status_code)
-            return None
-        if len(r.content) > max_bytes:
-            log.error("media too large: %d bytes", len(r.content))
-            return None
-        return r.content
-    return None
-
-
 async def send_text(client: httpx.AsyncClient, settings: Settings, to: str, text: str) -> bool:
     """POST /v3/messages. The request has no `from`: Linq reuses the existing chat,
     so the reply goes out on the same line the person texted (LINQ_NUMBER)."""
