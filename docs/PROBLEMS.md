@@ -470,6 +470,14 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 47. Testers missed the question counter (v12)
+
+**Problem.** A tester asked for "question 2 of 4" style progress. The demo already showed "Question n of 7", but as small grey text above the chat, so it went unnoticed.
+
+**Fix.** The counter sits right above the input, in bold with a thicker bar, and counts down: "Question 3 of 7 · 4 more to your matches". On phones the bar drops to its own line.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.
