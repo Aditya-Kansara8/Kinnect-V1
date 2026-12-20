@@ -107,7 +107,7 @@ class LLM:
             )
             self.chat_model = settings.nebius_model_id
 
-    async def _json(self, system: str, user: str) -> dict[str, Any] | None:
+    async def _json(self, system: str, user: str) -> Any:
         if not self.chat_client:
             return None
         start = time.perf_counter()
@@ -126,12 +126,7 @@ class LLM:
         calls = _calls.get()
         if calls is not None:
             calls.append(ModelCall(self.chat_model, latency_ms))
-        try:
-            match = re.search(r"\{.*\}", content, re.DOTALL)
-            return json.loads(match.group(0)) if match else None
-        except ValueError:
-            log.error("LLM reply from %s was not JSON", self.chat_model)
-            return None
+        return _parse_json(content, self.chat_model)
 
     async def extract_profile(self, answers: dict[str, str]) -> dict[str, Any]:
         """One call with all answers -> {role, tags (3-6), wants_roles}."""
@@ -194,19 +189,22 @@ class LLM:
             ],
         }
         data = await self._json(MATCH_SYSTEM, json.dumps(payload))
-        items = data.get("matches") if isinstance(data, dict) else None
-        if (
-            isinstance(items, list)
-            and len(items) == len(matches)
-            and all(
-                isinstance(x, dict) and isinstance(x.get("why"), str) and x["why"].strip()
-                and isinstance(x.get("opener"), str) and x["opener"].strip()
-                for x in items
-            )
-        ):
-            return [(_one_line(x["why"]), _opener(x["opener"]), True) for x in items]
-        # Third item False: plain fallback lines, not worth saving.
-        return [(fallback_why(me, m), fallback_opener(me, m), False) for m in matches]
+        items = _items(data)
+        out = []
+        for i, m in enumerate(matches):
+            item = items[i] if i < len(items) and isinstance(items[i], dict) else {}
+            why = _first_str(item, "why", "reason", "why_meet", "line")
+            opener = _first_str(item, "opener", "open_with", "icebreaker", "first_line", "question")
+            if why and opener:
+                out.append((_one_line(why), _opener(opener), True))
+            else:  # plain fallback for this one, not worth saving
+                out.append((_one_line(why) if why else fallback_why(me, m), _opener(opener) if opener else fallback_opener(me, m), False))
+        if data is not None and not all(o[2] for o in out):
+            # Shape only (never the text), to see what the model sent.
+            log.warning("match_copy reply shape: keys=%s items=%d/%d item_keys=%s",
+                        sorted(data) if isinstance(data, dict) else type(data).__name__, len(items), len(matches),
+                        sorted(items[0]) if items and isinstance(items[0], dict) else None)
+        return out
 
 
     async def memo(
@@ -291,6 +289,46 @@ def _one_line(text: str) -> str:
     text = re.sub(r"https?://\S+|www\.\S+", "", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text[:120]
+
+
+def _parse_json(content: str, model: str) -> Any:
+    """The JSON in a model reply: the whole reply, else the outermost {...} or
+    [...] inside it (some models wrap JSON in a code fence or a sentence)."""
+    text = content.strip()
+    candidates = [text]
+    for pattern in (r"\{.*\}", r"\[.*\]"):
+        m = re.search(pattern, text, re.DOTALL)
+        if m:
+            candidates.append(m.group(0))
+    for c in candidates:
+        try:
+            return json.loads(c)
+        except ValueError:
+            continue
+    log.error("LLM reply from %s was not JSON (%d chars)", model, len(content))
+    return None
+
+
+def _items(data: Any) -> list[Any]:
+    """The per-match list from a reply: {"matches": [...]}, another key holding a
+    list, or a bare list."""
+    if isinstance(data, list):
+        return data
+    if not isinstance(data, dict):
+        return []
+    for key in ("matches", "items", "results", "lines"):
+        if isinstance(data.get(key), list):
+            return data[key]
+    lists = [v for v in data.values() if isinstance(v, list)]
+    return lists[0] if lists else []
+
+
+def _first_str(item: dict[str, Any], *keys: str) -> str | None:
+    for k in keys:
+        v = item.get(k)
+        if isinstance(v, str) and v.strip():
+            return v
+    return None
 
 
 def _opener(text: str) -> str:

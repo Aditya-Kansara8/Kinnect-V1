@@ -401,3 +401,38 @@ def test_old_database_still_answers_yes_and_explains_new_commands(client):
     store.request_linkedin = missing
     assert web(client, "web-old0002", "yes").startswith("Your match at lu.ma/old:")
     assert web(client, "web-old0002", "LINKEDIN 1") == brain.NOT_READY
+
+
+def _llm_replying(content):
+    from openai import AsyncOpenAI
+
+    from app.config import Settings
+    from app.llm import LLM
+
+    def handler(request: httpx.Request):
+        return httpx.Response(200, json={
+            "id": "c", "object": "chat.completion", "created": 0, "model": "m",
+            "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
+        })
+
+    llm = LLM(Settings("", "", "", "", "", "", nebius_api_key="nb"))
+
+    async def go(me, matches):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as hc:
+            llm.chat_client = AsyncOpenAI(api_key="nb", base_url="https://x.example/v1", http_client=hc)
+            return await llm.match_copy(me, matches)
+
+    return go
+
+
+def test_match_copy_accepts_the_shapes_models_send():
+    me, two = {"tags": ["rag"]}, [{"tags": ["rag"]}, {"tags": ["chess"]}]
+    bare = json.dumps([{"why": "You both do RAG.", "opener": "Which retriever?"}, {"reason": "They play chess.", "icebreaker": "Blitz or classical?"}])
+    assert asyncio.run(_llm_replying(bare)(me, two)) == [
+        ("You both do RAG.", "Which retriever?", True), ("They play chess.", "Blitz or classical?", True)]
+    fenced = '```json\n{"results": [{"why": "A", "open_with": "B?"}, {"why": "C", "opener": "D?"}]}\n```'
+    assert [x[2] for x in asyncio.run(_llm_replying(fenced)(me, two))] == [True, True]
+    # One item missing its opener: that one falls back (and isn't saved), the other is kept.
+    partial = json.dumps({"matches": [{"why": "A", "opener": "B?"}, {"why": "C"}]})
+    out = asyncio.run(_llm_replying(partial)(me, two))
+    assert out[0] == ("A", "B?", True) and out[1][0] == "C" and out[1][2] is False
