@@ -629,6 +629,7 @@
       if (r.ok && data.answered) addEdit(mine, data.answered);
       showChips(r.ok ? data.suggestions : []);
       showProgress(r.ok ? data.progress : null);
+      if (r.ok && data.placeholder) input.placeholder = data.placeholder;
     } catch {
       hideTyping();
       bubble("Couldn't reach Kinnect. Try again.", "out");
@@ -704,6 +705,7 @@
   document.getElementById("reset").addEventListener("click", () => {
     sessionId = newId();
     log.replaceChildren(example);
+    input.placeholder = "Say hi";
     showChips(["START"]);
     showProgress(null);
     input.focus();

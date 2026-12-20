@@ -141,3 +141,18 @@ def test_edit_icon_works_after_finishing(client):
 def test_demo_page_has_edit_icon(client):
     html = client.get("/").text
     assert "function addEdit(msg, step)" in html and 'aria-label", "Edit this answer"' in html
+
+
+def test_input_hint_follows_the_question(client):
+    sid = "web-hint0001"
+    hint = lambda t: client.post("/api/brain", json={"text": t, "phone": sid}).json()["placeholder"]  # noqa: E731
+    assert hint("START") == "Event name or Luma link"
+    assert hint("Merry Shipmas") == "Your name"
+    assert hint("Sam") == "Your title, e.g. ML Engineer"
+    assert hint("founder building climate software") == "Your company"
+    assert hint("Acme") == "linkedin.com/in/you, or SKIP"
+    assert hint("skip") == "e.g. RAG, chess, climate"
+    assert hint("climate") == "e.g. founders, ML engineers"
+    assert hint("investors") == "MATCHES, EDIT or DASHBOARD"
+    assert hint("EDIT") == "A number from 1 to 7, or DONE"
+    assert hint("2") == "Your name"

@@ -179,6 +179,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 42 | The input still said "Say hi" during later questions | The hint follows the question ("Your name", "Your title, e.g. ML Engineer", "1 or 2"…), sent as `placeholder` by `/api/brain` | v10 |
 | 41 | A typo (e.g. in the event name) meant RESET and all 7 questions again | Browser: a pencil under each answer to retype it in place. Text: `BACK` while answering, `EDIT` once done | v10 |
 | 40 | "Did you mean …? Reply YES or NO" didn't show what NO meant | The question lists both events as 1 and 2, with buttons named after each event | v10 |
 | 39 | Match lists in the browser demo were a wall of plain text | Drawn as cards in the site's style: number, name, title, why, an "Open with" box, dashed demo cards and a dashboard button. Texts unchanged | v10 |

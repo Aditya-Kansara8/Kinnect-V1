@@ -107,6 +107,8 @@ class BrainOut(BaseModel):
     latency_ms: int | None = None
     # The question this message answered, so the browser can offer to edit it.
     answered: str | None = None
+    # Hint for the input box, matched to the question being asked now.
+    placeholder: str = "Say hi"
 
 
 def answered_line(result) -> str | None:
@@ -176,6 +178,7 @@ async def brain(body: BrainIn, request: Request, background: BackgroundTasks) ->
     return BrainOut(
         reply=result.reply, model=result.model, latency_ms=result.latency_ms,
         suggestions=suggestions, progress=_progress(person), answered=answered,
+        placeholder=_placeholder(step, person),
     )
 
 
@@ -194,6 +197,31 @@ def _progress(person: dict | None) -> dict[str, int] | None:
     if step not in QUESTION_STEPS:
         return None
     return {"step": QUESTION_STEPS.index(step) + 1, "total": len(QUESTION_STEPS)}
+
+
+PLACEHOLDERS = {
+    "event": "Event name or Luma link",
+    "event_confirm": "1 or 2",
+    "name": "Your name",
+    "title": "Your title, e.g. ML Engineer",
+    "company": "Your company",
+    "linkedin": "linkedin.com/in/you, or SKIP",
+    "interests": "e.g. RAG, chess, climate",
+    "wants": "e.g. founders, ML engineers",
+    "ready": "MATCHES, EDIT or DASHBOARD",
+    "waiting": "MATCHES, EDIT or DASHBOARD",
+}
+
+
+def _placeholder(step: str | None, person: dict | None) -> str:
+    asking = str((person or {}).get("asking") or "")
+    if step in ("ready", "waiting") and asking == "edit":
+        return "A number from 1 to 7, or DONE"
+    if step in ("ready", "waiting") and asking.startswith("edit:"):
+        return PLACEHOLDERS.get(asking[5:], "Your new answer")
+    if step == "event_confirm" and not (person or {}).get("event_key"):
+        return "YES or NO"
+    return PLACEHOLDERS.get(step or "", "Say hi")
 
 
 def _suggestions(step: str | None, person: dict | None = None) -> list[str]:
