@@ -156,3 +156,12 @@ def test_input_hint_follows_the_question(client):
     assert hint("investors") == "MATCHES, EDIT or DASHBOARD"
     assert hint("EDIT") == "A number from 1 to 7, or DONE"
     assert hint("2") == "Your name"
+
+
+def test_start_at_the_event_question_is_not_an_event(client):
+    sid = "web-startev01"
+    web(client, sid, "START")
+    for t in ("START", "hi", "Hello!", "hey"):
+        assert web(client, sid, t) == brain.GREETING
+        assert person(client, sid)["step"] == "event" and person(client, sid)["event_key"] is None
+    assert web(client, sid, "Merry Shipmas") in (brain.ASK_NAME, "Got it: Merry Shipmas. What's your name?")

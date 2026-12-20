@@ -202,7 +202,17 @@ def _plain(text: str | None) -> str:
     return re.sub(r"[^a-z0-9]", "", (text or "").lower())
 
 
+# Greetings and commands are never event names: "START" at the event question
+# would otherwise become an event called START.
+NOT_EVENTS = {
+    "start", "restart", "hi", "hii", "hello", "hey", "heyy", "yo", "sup", "hola", "help", "menu",
+    "matches", "match", "dashboard", "edit", "back", "skip", "yes", "no", "ok", "okay", "test", "stop",
+}
+
+
 async def _choose_event(store: Store, phone: str, text: str) -> str:
+    if re.sub(r"[^a-z]", "", text.lower()) in NOT_EVENTS:
+        return GREETING
     if is_unsure(text):
         # New users often don't know what to type: suggest the event Kinnect is running at.
         key, label = featured_event()
