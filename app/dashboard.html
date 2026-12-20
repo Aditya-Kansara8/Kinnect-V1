@@ -81,6 +81,30 @@
   .chat { padding: 18px; display: flex; flex-direction: column; height: calc(100vh - 110px); min-height: 420px; }
   .chat h2 { margin: 0 0 2px; }
   .chat .sub { color: var(--muted); font-size: .85rem; margin: 0 0 12px; }
+  /* Match lists in the dashboard chat, drawn as cards. */
+  .ml { align-self: stretch; display: grid; gap: 10px; padding: 14px; background: var(--card-2); border: 1px solid var(--line); border-radius: 18px; border-bottom-left-radius: 6px; font-size: .93rem; }
+  .ml p { margin: 0; }
+  .ml-header { font-weight: 600; }
+  .ml-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 13px; display: grid; gap: 8px; }
+  .ml-card:not(.ml-demo) { border-color: rgba(139, 123, 255, .35); box-shadow: 0 0 0 1px rgba(139, 123, 255, .08), 0 8px 24px rgba(0, 0, 0, .25); }
+  .ml-head { display: flex; align-items: center; gap: 10px; }
+  .ml-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: .82rem; }
+  .ml-who { display: flex; flex-direction: column; min-width: 0; }
+  .ml-who b { font-weight: 650; }
+  .ml-title { color: var(--muted); font-size: .84rem; }
+  .ml-tag { margin-left: auto; flex: none; font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+  .ml-why { color: var(--muted); }
+  .ml-open { display: grid; gap: 2px; padding: 8px 11px; border-radius: 10px; background: var(--accent-soft); border-left: 3px solid var(--accent); }
+  .ml-open-label { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .ml-open-text { color: var(--ink); }
+  .ml-demo { padding: 10px 12px; border-style: dashed; }
+  .ml-demo .ml-open { background: transparent; border-left-color: var(--line); }
+  .ml-demo .ml-open-label { color: var(--faint); }
+  .ml-section { margin-top: 6px; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .ml-note { color: var(--muted); font-size: .84rem; line-height: 1.45; }
+  .ml-note a { color: var(--accent); }
+  .ml-dash { justify-self: start; display: inline-flex; align-items: center; padding: 9px 15px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 650; text-decoration: none; }
+  .ml-dash:hover { filter: brightness(1.08); }
   #log { flex: 1; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding: 4px 2px; margin-bottom: 12px; }
   .bubble { max-width: 88%; padding: 9px 13px; border-radius: 18px; white-space: pre-wrap; word-wrap: break-word; font-size: .92rem; }
   .bubble.in { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
@@ -320,8 +344,72 @@
   const send = document.getElementById("send");
   const chips = document.getElementById("chips");
 
+  // Match lists from the chat, drawn as cards like the landing page's demo.
+  function node(tag, cls, text) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+
+  // A match list (the same text a texter gets) drawn as cards in the site's style.
+  // Anything that isn't a match list stays a plain bubble.
+  function matchList(text) {
+    const lines = text.split("\n");
+    if (!lines.some((l) => /^\s*Open with: /.test(l))) return null;
+    const wrap = node("div", "ml");
+    let card = null;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      let m;
+      if ((m = line.match(/^(\d+)\.\s(.+?):\s(.*)$/)) || (m = line.match(/^-\s(.+?):\s(.*)$/))) {
+        const numbered = m.length === 4;
+        const label = numbered ? m[2] : m[1];
+        const why = numbered ? m[3] : m[2];
+        const demo = / \(demo\)$/.test(label);
+        const clean = label.replace(/ \(demo\)$/, "");
+        const comma = clean.indexOf(", ");
+        card = node("div", "ml-card" + (demo ? " ml-demo" : ""));
+        const head = node("div", "ml-head");
+        if (numbered) head.appendChild(node("span", "ml-n", m[1]));
+        const who = node("div", "ml-who");
+        who.appendChild(node("b", null, comma > 0 ? clean.slice(0, comma) : clean));
+        if (comma > 0) who.appendChild(node("span", "ml-title", clean.slice(comma + 2)));
+        head.appendChild(who);
+        if (demo) head.appendChild(node("span", "ml-tag", "demo"));
+        card.appendChild(head);
+        card.appendChild(node("p", "ml-why", why));
+        wrap.appendChild(card);
+      } else if ((m = line.match(/^Open with: "(.*)"$/)) && card) {
+        const box = node("div", "ml-open");
+        box.appendChild(node("span", "ml-open-label", "Open with"));
+        box.appendChild(node("span", "ml-open-text", "\u201c" + m[1] + "\u201d"));
+        card.appendChild(box);
+      } else if (line === "Bots for demo:") {
+        wrap.appendChild(node("div", "ml-section", "Bots for demo"));
+        card = null;
+      } else if (/^Your dashboard\b.*https:\/\/\S+$/.test(line)) {
+        card = null;  // the dashboard link is this page
+      } else {
+        const first = !wrap.childNodes.length;
+        const p = node("p", first ? "ml-header" : "ml-note");
+        p.textContent = line;
+        wrap.appendChild(p);
+        card = null;
+      }
+    }
+    return wrap;
+  }
+
   // Links in replies (LinkedIn profiles, dashboard links) are clickable.
   function bubble(text, cls) {
+    const list = cls === "out" ? matchList(String(text)) : null;
+    if (list) {
+      log.append(list);
+      log.scrollTop = list.offsetTop - log.offsetTop - 8;  // start of the list, not its end
+      return;
+    }
     const el = h("div", { class: "bubble " + cls });
     const parts = String(text).split(/(https:\/\/[^\s]+)/g);
     for (const part of parts) {

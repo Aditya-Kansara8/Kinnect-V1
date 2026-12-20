@@ -460,3 +460,13 @@ def test_match_copy_asks_again_for_matches_the_model_skipped():
     out = asyncio.run(go())
     assert asked == [3, 2]
     assert [o[0] for o in out] == ["why 1-1", "why 2-1", "why 2-2"] and all(o[2] for o in out)
+
+
+def test_dashboard_chat_draws_match_lists_as_cards(client):
+    finish_sms(client, "+14155550861", "founder building climate software", "Grace")
+    text_in(client, "+14155550861", "DASHBOARD")
+    html = client.get(f"/me/{token_of(client, '+14155550861')}").text
+    assert "function matchList(text)" in html and ".ml-card {" in html
+    start = html.index("function matchList(text)")
+    body = html[start:html.index("    return wrap;", start)]
+    assert "innerHTML" not in body and "ml-dash" not in body  # no dashboard button on the dashboard
