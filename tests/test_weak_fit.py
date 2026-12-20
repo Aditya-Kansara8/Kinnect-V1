@@ -1,8 +1,6 @@
 """People at the event who don't clear the bar are still shown when nobody does."""
 
 from app import brain
-
-from app.brain import FIRST_AT_EVENT
 from tests.test_app import client, onboard, web  # noqa: F401  (fixture)
 
 
