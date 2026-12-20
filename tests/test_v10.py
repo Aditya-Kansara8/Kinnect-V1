@@ -165,3 +165,8 @@ def test_start_at_the_event_question_is_not_an_event(client):
         assert web(client, sid, t) == brain.GREETING
         assert person(client, sid)["step"] == "event" and person(client, sid)["event_key"] is None
     assert web(client, sid, "Merry Shipmas") in (brain.ASK_NAME, "Got it: Merry Shipmas. What's your name?")
+
+
+def test_organizer_page_links_back_home(client):
+    html = client.get("/organizer").text
+    assert '<a class="tag" href="/">' in html and "Back to Kinnect" in html
