@@ -33,12 +33,6 @@ EVENT_ALIASES: dict[str, tuple[str, str]] = {
     "luma:9t2p2jjs": MERRY_SHIPMAS,
 }
 
-# A typed name that contains one of these words is that event, whatever else is
-# around it: "Merry Shipmas NYC", "Shipmas 2026", "the merry shipmas party".
-EVENT_WORDS: dict[str, tuple[str, str]] = {
-    "shipmas": MERRY_SHIPMAS,
-}
-
 # The event Kinnect suggests to people who don't know what to type.
 FEATURED_EVENT = os.getenv("FEATURED_EVENT", "").strip() or "Merry Shipmas"
 
@@ -112,10 +106,6 @@ async def resolve_event(store: Any, text: str) -> EventChoice | None:
     if key in known:
         event_key, event_label = known[key]
         return EventChoice(event_key, event_label, link, label)
-    if key.startswith("name:"):
-        for word, (event_key, event_label) in EVENT_WORDS.items():
-            if word in key[5:]:
-                return EventChoice(event_key, event_label, link, label)
     if not key.startswith("name:") or len(key) - 5 < MIN_FUZZY_LEN:
         return EventChoice(key, label, link, label)
 
