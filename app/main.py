@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import followups, linq
 from .bots import is_bot_phone
-from .brain import handle_message
+from .brain import answered_step, handle_message, rewind
 from . import organizer
 from .event_match import FEATURED_EVENT, featured_event, label_for, resolve_event
 from .config import load_settings
@@ -92,6 +92,8 @@ class BrainIn(BaseModel):
     phone: str = Field("web-tester", max_length=80)
     # The chat beside the dashboard: the dashboard link's secret instead of a session id.
     token: str | None = Field(None, max_length=80)
+    # Edit icon in the browser demo: re-answer this question ("event", "name", …).
+    rewind: str | None = Field(None, max_length=20)
 
 
 class BrainOut(BaseModel):
@@ -103,6 +105,8 @@ class BrainOut(BaseModel):
     # Set when a model (Nebius Token Factory, if configured) built this reply.
     model: str | None = None
     latency_ms: int | None = None
+    # The question this message answered, so the browser can offer to edit it.
+    answered: str | None = None
 
 
 def answered_line(result) -> str | None:
@@ -144,7 +148,14 @@ async def brain(body: BrainIn, request: Request, background: BackgroundTasks) ->
         # Same conversation as their texts: replies show here and aren't texted.
         owner = await _owner(request, body.token)
         session, source = owner["phone"], owner.get("source") or "sms"
-    result = await handle_message(request.app.state.store, request.app.state.llm, session, body.text, source)
+    store = request.app.state.store
+    if body.rewind and body.token is None and not await rewind(store, session, body.rewind):
+        raise HTTPException(status_code=409, detail="That answer can't be edited any more. Type it instead.")
+    try:
+        answered = answered_step(await store.get_person(session)) if body.token is None else None
+    except Exception:
+        answered = None
+    result = await handle_message(store, request.app.state.llm, session, body.text, source)
     if result.followup:
         background.add_task(_run_followup, request.app, result.followup)
     try:
@@ -164,7 +175,7 @@ async def brain(body: BrainIn, request: Request, background: BackgroundTasks) ->
             suggestions = [label, person["event_label"]]
     return BrainOut(
         reply=result.reply, model=result.model, latency_ms=result.latency_ms,
-        suggestions=suggestions, progress=_progress(person),
+        suggestions=suggestions, progress=_progress(person), answered=answered,
     )
 
 
@@ -201,11 +212,9 @@ def _suggestions(step: str | None, person: dict | None = None) -> list[str]:
     if step == "event_confirm":
         return ["Yes", "No"]
     if step == "linkedin":
-        return ["Skip", "Back"]
+        return ["Skip"]
     if step == "wants":
-        return ["Founders", "ML engineers", "Designers", "Back"]
-    if step in ("name", "title", "company", "interests"):
-        return ["Back"]
+        return ["Founders", "ML engineers", "Designers"]
     if step == "waiting":
         return ["Yes", "MATCHES", "EDIT"]
     if step == "ready":

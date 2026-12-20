@@ -111,3 +111,33 @@ def test_organizer_falls_back_to_the_event_they_likely_mean(client):
     assert d["event"] == "Merry Shipmas" and d["attendees"] == 1
     empty = client.get("/api/organizer", params={"event": "Brand New Meetup"}).json()
     assert empty["attendees"] == 0 and empty["matches"] == 0 and empty["interests"] == []
+
+
+def test_edit_icon_rewinds_to_that_question(client):
+    sid = "web-pencil01"
+    r = client.post("/api/brain", json={"text": "START", "phone": sid}).json()
+    assert r["answered"] is None  # greetings and commands can't be edited
+    r = client.post("/api/brain", json={"text": "Mary Shipmas", "phone": sid}).json()
+    assert r["answered"] == "event"
+    for t in ("Sam", "Founder"):
+        client.post("/api/brain", json={"text": t, "phone": sid})
+    assert person(client, sid)["step"] == "company"
+    # Fix the event typo: back to that question, then on to the name again.
+    r = client.post("/api/brain", json={"text": "Merry Shipmas", "phone": sid, "rewind": "event"}).json()
+    assert r["answered"] == "event" and r["progress"]["step"] == 2
+    assert person(client, sid)["event_label"] == "Merry Shipmas" and person(client, sid)["step"] == "name"
+    # Can't jump ahead to a question not reached yet.
+    r = client.post("/api/brain", json={"text": "founders", "phone": sid, "rewind": "wants"})
+    assert r.status_code == 409 and person(client, sid)["step"] == "name"
+
+
+def test_edit_icon_works_after_finishing(client):
+    onboard(client, "web-pencil02", "Merry Shipmas", "founder building climate software")
+    r = client.post("/api/brain", json={"text": "climate vc partner", "phone": "web-pencil02", "rewind": "title"}).json()
+    assert r["answered"] == "title" and person(client, "web-pencil02")["step"] == "company"
+    assert client.post("/api/brain", json={"text": "x", "phone": "web-pencil02", "rewind": "bogus"}).status_code == 409
+
+
+def test_demo_page_has_edit_icon(client):
+    html = client.get("/").text
+    assert "function addEdit(msg, step)" in html and 'aria-label", "Edit this answer"' in html

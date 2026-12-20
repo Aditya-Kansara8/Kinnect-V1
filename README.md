@@ -90,7 +90,7 @@ Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
 ## What's new in v10
 
-- **Change answers in the chat.** `BACK` during sign-up goes back one question; `EDIT` afterwards shows your profile numbered 1–7 and changes one answer, rebuilding your matches. Quick-reply buttons for both in the browser.
+- **Edit an answer like in a chat app.** In the browser demo, a pencil under each answer you sent reopens it in place; fix the typo and Kinnect picks up from that question (later messages are cleared). Over text: `BACK` during sign-up, `EDIT` afterwards (profile numbered 1–7, change one answer, matches rebuilt).
 - **Organizer view** at `/organizer`: live counts for an event (attendees, matches made, % with a match, top interests and roles). No names or numbers.
 - **Two options when an event name is close:** "Did you mean Merry Shipmas? 1. Merry Shipmas 2. Merry Shipmas NYC", with both names as buttons.
 - **Match lists as cards** in the browser demo and dashboard chat.
@@ -179,7 +179,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
-| 41 | A wrong answer meant RESET and all 7 questions again | `BACK` while answering, `EDIT` once done (one field, profile rebuilt) | v10 |
+| 41 | A typo (e.g. in the event name) meant RESET and all 7 questions again | Browser: a pencil under each answer to retype it in place. Text: `BACK` while answering, `EDIT` once done | v10 |
 | 40 | "Did you mean …? Reply YES or NO" didn't show what NO meant | The question lists both events as 1 and 2, with buttons named after each event | v10 |
 | 39 | Match lists in the browser demo were a wall of plain text | Drawn as cards in the site's style: number, name, title, why, an "Open with" box, dashed demo cards and a dashboard button. Texts unchanged | v10 |
 | 38 | First-time visitors didn't see the payoff before typing | An example match with an "Open with" line sits in the browser demo until the first message | v8 |
@@ -204,7 +204,7 @@ Still open: phone numbers appear in hosting logs through HTTP client request URL
 | Route | What it does |
 |---|---|
 | `POST /incoming` | Linq webhook. Handles `message.received` (both webhook versions), checks the signature, and replies through Linq. |
-| `POST /api/brain` | The shared logic. Body: `{"text": "...", "phone": "web-..."}`, or `{"text": "...", "token": "<dashboard token>"}` from the dashboard chat (acts as that person; nothing is texted). 30 messages a minute per visitor. Returns `{"reply": "...", "model": ..., "latency_ms": ...}` (`model` and `latency_ms` are null when no model was called). Never sends a text. |
+| `POST /api/brain` | The shared logic. Body: `{"text": "...", "phone": "web-..."}` (add `"rewind": "event"` etc. to re-answer an earlier question: the pencil icon; only questions already reached, else 409; the reply's `answered` says which question a message answered), or `{"text": "...", "token": "<dashboard token>"}` from the dashboard chat (acts as that person; nothing is texted). 30 messages a minute per visitor. Returns `{"reply": "...", "model": ..., "latency_ms": ...}` (`model` and `latency_ms` are null when no model was called). Never sends a text. |
 | `GET /organizer` | Organizer view for one event (`?event=` name or Luma link; Merry Shipmas by default): attendees (texted vs browser), matches made, share of attendees with a match, matches per attendee, top interests and roles shared by 2+. Counts only, no names or numbers; refreshes every 30 s. Linked from the landing page footer. |
 | `GET /api/organizer?event=…` | The numbers behind it. Demo profiles and bots aren't counted; a pair is a match when either person clears the match-list bar. Rate-limited like the dashboard. |
 | `GET /api/health` | Returns `{"status": "ok"}`. No auth. |

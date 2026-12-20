@@ -453,6 +453,29 @@ def _asked_title(name: str) -> Result:
 SIGNUP_ORDER = ("event", "name", "title", "company", "linkedin", "interests", "wants")
 
 
+def answered_step(person: dict[str, Any] | None) -> str | None:
+    """The sign-up question a message sent now would answer (event_confirm counts as
+    the event), or None. The browser puts an edit icon under such answers."""
+    step = (person or {}).get("step")
+    step = "event" if step == "event_confirm" else step
+    return step if step in SIGNUP_ORDER else None
+
+
+async def rewind(store: Store, phone: str, step: str) -> bool:
+    """Edit an earlier answer: go back to that question so the next message answers it.
+    Only to a question already reached, so nobody can skip ahead."""
+    person = await store.get_person(phone)
+    if not person or step not in SIGNUP_ORDER:
+        return False
+    current = "event" if person.get("step") == "event_confirm" else person.get("step")
+    if current not in FINISHED_STEPS and (
+        current not in SIGNUP_ORDER or SIGNUP_ORDER.index(step) > SIGNUP_ORDER.index(current)
+    ):
+        return False
+    await store.upsert_person({"phone": phone, "step": step, "asking": None})
+    return True
+
+
 async def _go_back(store: Store, person: dict[str, Any]) -> str:
     """BACK during sign-up: ask the previous question again."""
     step = "event" if person["step"] == "event_confirm" else person["step"]
