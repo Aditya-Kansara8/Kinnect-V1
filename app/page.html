@@ -160,6 +160,14 @@
   .bubble { max-width: 85%; padding: 9px 13px; border-radius: 18px; white-space: pre-wrap; word-wrap: break-word; font-size: .95rem; }
   .bubble.in { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; }
   .bubble.out { align-self: flex-start; background: var(--card-2); border-bottom-left-radius: 6px; }
+  /* "Kinnect is typing…" while a reply is on its way. */
+  .typing { align-self: flex-start; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .85rem; }
+  .typing-dots { display: inline-flex; gap: 4px; padding: 12px 14px; background: var(--card-2); border-radius: 18px; border-bottom-left-radius: 6px; }
+  .typing-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: typing-bounce 1.2s infinite ease-in-out; }
+  .typing-dots span:nth-child(2) { animation-delay: .15s; }
+  .typing-dots span:nth-child(3) { animation-delay: .3s; }
+  @keyframes typing-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .typing-dots span { animation: none; opacity: .8; } }
   .quick-replies { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 14px; }
   .quick-replies:empty { display: none; }
   .quick-reply { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 999px; padding: 6px 13px; font: inherit; font-size: .88rem; cursor: pointer; }
@@ -425,6 +433,21 @@
     log.scrollTop = log.scrollHeight;
   }
 
+  // "Kinnect is typing…": shown the moment a message is sent, removed when the reply lands.
+  function showTyping() {
+    const el = document.createElement("div");
+    el.className = "typing";
+    el.id = "typing";
+    el.setAttribute("role", "status");
+    el.innerHTML = '<span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span><span>Kinnect is typing…</span>';
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+  }
+  function hideTyping() {
+    const el = document.getElementById("typing");
+    if (el) el.remove();
+  }
+
   // NebiusModelBadge: "Answered by <model> in <ms> ms" under a reply a model built.
   function NebiusModelBadge(model, ms) {
     const el = document.createElement("span");
@@ -466,6 +489,7 @@
     bubble(text, "in");
     input.value = "";
     send.disabled = true;
+    showTyping();
     try {
       const r = await fetch("/api/brain", {
         method: "POST",
@@ -473,13 +497,16 @@
         body: JSON.stringify({ text, phone: sessionId }),
       });
       const data = await r.json();
+      hideTyping();
       bubble(r.ok ? data.reply : "Something went wrong. Try again.", "out");
       if (r.ok && data.model) NebiusModelBadge(data.model, data.latency_ms);
       showChips(r.ok ? data.suggestions : []);
       showProgress(r.ok ? data.progress : null);
     } catch {
+      hideTyping();
       bubble("Couldn't reach Kinnect. Try again.", "out");
     } finally {
+      hideTyping();
       send.disabled = false;
       input.focus();
     }

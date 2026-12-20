@@ -79,6 +79,7 @@ Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 ## What's new in v7
 
 - **Every match, not just 3:** MATCHES lists every real person who fits, best fit first ("Your matches at Merry Shipmas, best fit first:"), up to 25 and then "+N more". Demo profiles come after them under **"Bots for demo:"** (up to 3), so they never take a real person's place. "Want your top 3?" is now "Want the list?".
+- **"Kinnect is typing…" in the browser tester** (tester feedback: "the next question took a few seconds with no typing indicator, so I wasn't sure it registered"). Three bouncing dots and "Kinnect is typing…" show the moment you send, and go away when the reply lands, including on errors. They stay still for people who turn motion off.
 - **Made for the room:** the site and texts now say plainly that Kinnect is only for in-person events. A new "Only for in-person events" section explains why it helps (same room, same night; skip the awkward small talk because you already know what you share; fewer, better conversations). The first text says it too, and "How to meet" tells people to open with what they share.
 
 ## What's new in v6
