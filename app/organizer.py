@@ -11,7 +11,7 @@ from collections import Counter
 from itertools import combinations
 from typing import Any
 
-from .bots import is_bot_phone
+from .bots import is_bot_phone, is_sample_id
 from .matching import MATCH_MIN_SCORE, cosine, score
 from .people import display_role
 
@@ -25,7 +25,8 @@ def _pair_matches(a: dict[str, Any], b: dict[str, Any]) -> bool:
 
 
 def stats(rows: list[dict[str, Any]], event_label: str) -> dict[str, Any]:
-    people = [r for r in rows if not is_bot_phone(r.get("phone")) and not r.get("match_everyone")]
+    people = [r for r in rows if not is_bot_phone(r.get("phone")) and not is_sample_id(r.get("phone"))
+              and not r.get("match_everyone")]
     demos = len(rows) - len(people)
     matched: set[str] = set()
     pairs = 0

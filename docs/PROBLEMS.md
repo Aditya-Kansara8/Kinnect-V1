@@ -510,6 +510,14 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 52. Testers stopped before giving real details (v14)
+
+**Problem.** Two reviewers wanted to see matches without typing their own name and role ("a demo/sample network", "a try-with-sample-profile path").
+
+**Fix.** A "Try with a sample profile" button in the browser demo answers every question as Sam, a sample ML engineer, and ends on Sam's match list. Each run gets a `web-sample-` id. Sample profiles see real matches but are filtered out of everyone else's match lists, never trigger new-match texts, and aren't counted in the organizer view, so judges trying it don't add fake people to the shared pool.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

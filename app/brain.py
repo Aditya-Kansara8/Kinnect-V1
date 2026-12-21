@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 from . import followups
-from .bots import is_bot_phone
+from .bots import is_bot_phone, is_sample_id
 from .config import DEFAULT_PUBLIC_URL
 from .event_match import FEATURED_EVENT, featured_event, is_unsure, label_for, resolve_event
 from .followups import is_demo, is_skip, parse_linkedin
@@ -431,7 +431,8 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
         async def followup(deliver: Deliver) -> None:
             await notify_matches(store, llm, me, matches, deliver)
 
-        return Result(reply, followup if matches else None)
+        # A sample profile sees its matches but is never announced to them.
+        return Result(reply, followup if matches and not is_sample_id(phone) else None)
 
     # Finished: "ready" or "waiting".
     if is_yes(text):
@@ -673,7 +674,8 @@ async def _ranked(store: Store, me: dict[str, Any]) -> list[dict[str, Any]]:
 
 async def _lineup(store: Store, me: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(matches incl. demo bots, real people at the event below the bar)."""
-    candidates = await store.match_people(me["id"], me["event_key"], CANDIDATE_LIMIT)
+    candidates = [c for c in await store.match_people(me["id"], me["event_key"], CANDIDATE_LIMIT)
+                  if not is_sample_id(c.get("phone"))]
     return rank(me, candidates), below_bar(me, candidates)
 
 

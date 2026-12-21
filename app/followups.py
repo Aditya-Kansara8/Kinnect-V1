@@ -15,7 +15,7 @@ import secrets
 from dataclasses import dataclass, field
 from typing import Any
 
-from .bots import is_bot_phone
+from .bots import is_bot_phone, is_sample_id
 from .llm import LLM
 from .matching import below_bar, rank
 from .people import describe, first_name
@@ -86,7 +86,8 @@ async def lineup(store: Store, me: dict[str, Any]) -> tuple[list[dict[str, Any]]
     bar, the real people at the event who don't. Demo profiles: the best few.
     The match list, the numbers in MET 2 / LINKEDIN 2, and the dashboard all
     come from here."""
-    candidates = await store.match_people(me["id"], me["event_key"], CANDIDATE_LIMIT)
+    candidates = [c for c in await store.match_people(me["id"], me["event_key"], CANDIDATE_LIMIT)
+                  if not is_sample_id(c.get("phone"))]
     ranked = rank(me, candidates)
     strong = [m for m in ranked if not is_demo(m)]
     people = strong or [m for m in below_bar(me, candidates) if not is_demo(m)]

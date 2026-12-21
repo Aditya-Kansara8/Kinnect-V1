@@ -46,3 +46,27 @@ def test_dashboard_refreshes_itself():
     page = (Path(__file__).parent.parent / "app" / "dashboard.html").read_text()
     assert "setInterval(refresh" in page
     assert "shared their LinkedIn with you." in page
+
+
+def test_sample_profile_sees_matches_but_nobody_sees_it(client):
+    onboard(client, "web-real14a01", "Merry Shipmas", "climate vc partner", name="Priya")
+    replies = onboard(client, "web-sample-abc123", "Merry Shipmas", "founder building climate software", name="Sam")
+    assert "1 person" in replies[-1] or "match you" in replies[-1]
+    assert "Priya" in web(client, "web-sample-abc123", "yes")
+    # Priya never sees Sam, and nobody is told about Sam.
+    assert "Sam" not in web(client, "web-real14a01", "MATCHES")
+    assert not [t for t in client.app_state.store.turns
+                if t["phone"] == "web-real14a01" and "New match" in t["text"]]
+
+
+def test_organizer_ignores_sample_profiles():
+    from app import organizer
+    rows = [{"phone": "web-sample-x1", "step": "ready", "source": "web"},
+            {"phone": "web-real01", "step": "ready", "source": "web"}]
+    assert organizer.stats(rows, "E")["attendees"] == 1
+
+
+def test_page_has_sample_button():
+    from pathlib import Path
+    page = (Path(__file__).parent.parent / "app" / "dashboard.html").parent.joinpath("page.html").read_text()
+    assert "Try with a sample profile" in page and '"web-sample-"' in page

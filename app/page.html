@@ -226,6 +226,12 @@
   #msg::placeholder { color: var(--faint); }
   #send { padding: 12px 20px; border: 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
   #send[disabled] { opacity: .5; cursor: default; }
+  .sample-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; color: var(--muted); font-size: .88rem; }
+  .sample-row span { flex: 1 1 220px; }
+  .sample-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; }
+  .sample-btn svg { color: var(--accent); }
+  .sample-btn:hover { background: rgba(139, 123, 255, .24); }
+  .sample-btn:disabled { opacity: .6; cursor: default; }
   .reset { background: none; border: 0; color: var(--muted); padding: 0; font: inherit; font-size: .88rem; margin-top: 12px; text-decoration: underline; cursor: pointer; }
   .reset:hover { color: var(--ink); }
 
@@ -305,6 +311,13 @@
       <div class="card demo">
         <h2 id="tester-title">Try it in the browser</h2>
         <p class="sub">Can't text a US number? Try it right here. Same logic as texting, and nothing is sent to a phone. Your matches show up the moment you finish the 7 questions. If only a few people have joined, you'll see demo profiles until more arrive.</p>
+        <div class="sample-row">
+          <button class="sample-btn" id="sample" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 9-14 9V3z"/></svg>
+            Try with a sample profile
+          </button>
+          <span>Just looking? We'll answer as Sam, a sample ML engineer, and show you Sam's matches. Nobody else sees Sam.</span>
+        </div>
         <div id="log" aria-live="polite"><div class="example" id="example" aria-label="Example match">
           <span class="example-tag">What you'll get</span>
           <p><b>1. Daniel, Founder at Tabletalk:</b> you're both building voice agents</p>
@@ -620,6 +633,7 @@
 
   // Send a message; with `rewind`, it replaces the answer to that earlier question.
   let busy = false;
+  let sampling = false;
   async function sendText(text, rewind) {
     busy = true;
     showChips([]);
@@ -646,7 +660,7 @@
       hideTyping();
       busy = false;
       send.disabled = false;
-      input.focus();
+      if (!sampling) input.focus();  // no keyboard popping up during a sample run
     }
   }
 
@@ -710,6 +724,28 @@
       if (e.key === "Escape") close();
     });
   }
+
+  // "Try with a sample profile": the same questions, answered for you as Sam.
+  // A web-sample- id keeps Sam out of everyone else's matches and counts.
+  const SAMPLE_ANSWERS = ["START", "Merry Shipmas", "Sam", "ML Engineer", "Northwind Labs", "Skip",
+    "chess, voice AI, rock climbing", "Founders", "YES"];
+  const sampleBtn = document.getElementById("sample");
+  sampleBtn.addEventListener("click", async () => {
+    if (busy) return;
+    sampleBtn.disabled = true;
+    sampling = true;
+    sessionId = "web-sample-" + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
+    localStorage.setItem("kinnect-tester-id", sessionId);
+    log.replaceChildren(example);
+    showProgress(null);
+    document.getElementById("try").scrollIntoView({ behavior: "smooth", block: "start" });
+    for (const answer of SAMPLE_ANSWERS) {
+      await sendText(answer);
+      await new Promise((r) => setTimeout(r, 450));
+    }
+    sampling = false;
+    sampleBtn.disabled = false;
+  });
 
   document.getElementById("reset").addEventListener("click", () => {
     sessionId = newId();
