@@ -575,11 +575,19 @@
     el.className = "typing";
     el.id = "typing";
     el.setAttribute("role", "status");
-    el.innerHTML = '<span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span><span>Kinnect is typing…</span>';
+    el.innerHTML = '<span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="typing-label">Kinnect is typing…</span>';
     log.appendChild(el);
     log.scrollTop = log.scrollHeight;
+    // A slow first reply (the server waking up): say so instead of leaving bare dots.
+    clearTimeout(slowTimer);
+    slowTimer = setTimeout(() => {
+      const label = el.querySelector(".typing-label");
+      if (label && el.isConnected) label.textContent = "Waking Kinnect up. The first reply can take a few seconds…";
+    }, 4000);
   }
+  let slowTimer;
   function hideTyping() {
+    clearTimeout(slowTimer);
     const el = document.getElementById("typing");
     if (el) el.remove();
   }

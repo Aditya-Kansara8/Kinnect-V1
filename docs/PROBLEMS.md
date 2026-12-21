@@ -494,6 +494,22 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 50. No hint of what comes after the first question (v14)
+
+**Problem.** A tester answered START but couldn't tell what happens after the first question (matching? an intro?).
+
+**Fix.** The greeting now says "It's 7 quick questions, then I'll show you who to meet and how to start the chat. First: which event are you going to?", over text and in the browser.
+
+---
+
+## 51. A slow first reply looked stuck (v14)
+
+**Problem.** When the server is waking up, the first reply can take several seconds, and the demo showed only "Kinnect is typing…".
+
+**Fix.** After 4 seconds the indicator says "Waking Kinnect up. The first reply can take a few seconds…".
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.
