@@ -466,6 +466,28 @@
   document.getElementById("chat-close").addEventListener("click", () => { panel.classList.remove("open"); fab.hidden = false; fab.focus(); });
 
   load();
+
+  // Keep the page fresh: a LinkedIn someone shares (by text or on their dashboard)
+  // shows up within seconds, without reloading. Skipped while you're typing.
+  function sharedIds(s) {
+    return new Set([...(s?.people || [])].filter((p) => p.linkedin.status === "shared").map((p) => p.id));
+  }
+  async function refresh() {
+    if (!state || document.hidden || openComposer.size) return;
+    const typing = document.activeElement && main.contains(document.activeElement) &&
+      /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if (typing) return;
+    let next;
+    try { next = await call(""); } catch { return; }
+    if (JSON.stringify(next) === JSON.stringify(state)) return;
+    const before = sharedIds(state);
+    const fresh = next.people.filter((p) => p.linkedin.status === "shared" && !before.has(p.id));
+    if (fresh.length) notice = fresh.map((p) => p.name).join(" and ") + " shared their LinkedIn with you.";
+    state = next;
+    render();
+  }
+  setInterval(refresh, 10000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 </script>
 </body>
 </html>

@@ -88,6 +88,11 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
+## What's new in v13
+
+- **Texted LinkedIns reach the person who asked.** Replying to a LinkedIn request with `linkedin.com/in/...` (no `https://`) was read as the `LINKEDIN` command and only saved to your own profile, so the request stayed unanswered. Any LinkedIn link now answers the waiting request.
+- **The dashboard updates itself** every 10 seconds (and when you come back to the tab), so a shared LinkedIn shows up without reloading, with "Ron shared their LinkedIn with you." It pauses while you're typing a note.
+
 ## What's new in v12
 
 - **Progress you can't miss.** The browser demo's counter now sits right above the input in bold and counts down to your matches: "Question 3 of 7 · 4 more to your matches".
@@ -196,6 +201,8 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 49 | The dashboard never updated on its own; a shared LinkedIn needed a reload | Refreshes every 10 s and on returning to the tab, with a "shared their LinkedIn" notice | v13 |
+| 48 | A LinkedIn texted back as `linkedin.com/in/...` never reached the person who asked | Any LinkedIn link answers the waiting request; only `LINKEDIN 1` / `LINKEDIN name` is the command | v13 |
 | 47 | Testers missed the question counter (small grey text above the chat) | Counter moved above the input, bold, "4 more to your matches" | v12 |
 | 46 | Testers didn't know how long matching takes with few people online | Demo says matches appear as soon as you finish, with demo profiles until more people join | v11 |
 | 45 | The browser option was easy to miss next to Text START and the QR | "Try it in your browser" is an equal main button, "No app or US number needed" | v11 |

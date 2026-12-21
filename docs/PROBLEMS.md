@@ -478,6 +478,22 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 48. A texted LinkedIn never reached the person who asked (v13)
+
+**Problem.** A browser tester asked a texter for their LinkedIn. The texter replied `linkedin.com/in/...` without `https://`. Because the text started with "linkedin", it was read as the `LINKEDIN` command: the link was saved to the texter's own profile ("Saved your LinkedIn") and the request stayed pending, so the asker never got it.
+
+**Fix.** Any message with a LinkedIn link answers the waiting request. The `LINKEDIN` command only matches `LINKEDIN 1` or `LINKEDIN name`, not `linkedin.com`. Tested with five ways of sending the link.
+
+---
+
+## 49. The dashboard didn't update on its own (v13)
+
+**Problem.** The dashboard loaded once. A LinkedIn shared while it was open only appeared after a reload.
+
+**Fix.** It refreshes every 10 seconds while visible and when you return to the tab, and says "Ron shared their LinkedIn with you." It skips a refresh while you're typing a note.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

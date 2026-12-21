@@ -749,11 +749,10 @@ async def _with_dashboard(store: Store, me: dict[str, Any], out: list[str]) -> R
 async def _follow_up(store: Store, llm: LLM, me: dict[str, Any], text: str, command: str) -> Result | None:
     """MET, LINKEDIN, DASHBOARD, and YES / NO / a link in answer to a LinkedIn
     request. None if the text isn't one of these."""
-    lowered = text.strip().lower()
     link = parse_linkedin(text)
 
     # Someone asked for their LinkedIn and this answers it.
-    if command in YES_SHARE or command in NO_WORDS or (link and not lowered.startswith("linkedin")):
+    if command in YES_SHARE or command in NO_WORDS or link:
         request = await followups.pending_for(store, me)
         if request:
             share = command not in NO_WORDS
@@ -784,7 +783,7 @@ async def _follow_up(store: Store, llm: LLM, me: dict[str, Any], text: str, comm
         reply += MEMO_DEMO if is_demo(other) else MEMO_ASK.format(ref=ref)
         return Result(reply, log_inbound="MET [note]", log_reply="[note saved]")
 
-    m = re.match(r"^\s*linked\s*in\b[\s:,-]*(.*)$", text, re.IGNORECASE | re.DOTALL)
+    m = re.match(r"^\s*linked\s*in\b(?!\.)[\s:,-]*(.*)$", text, re.IGNORECASE | re.DOTALL)
     if m:
         rest = m.group(1).strip()
         if link:
