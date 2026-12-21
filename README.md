@@ -88,6 +88,14 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
+## What's new in v17
+
+- **Strong fits first, loose fits on request.** The list shows only the people who are exactly who you asked to meet. Then: "Want loose fits too? 4 more people are not exactly who you asked for, but share an interest with you. Reply MORE." MORE lists them, numbered after the strong fits. The dashboard has a "Loose fits" section.
+- **Matches right away.** When strong fits exist, the list comes straight after the last answer, with no "Want the list? Reply YES" step. Only when nobody is exactly who you asked for does Kinnect ask first, and then there's a Yes button.
+- **Truthful reasons.** Qwen gets `same_company` and `who_you_want` flags and only says "you both" about interests you actually share. Exact duplicate profiles show once.
+- **The chat scrolls to each new question** (before, most questions landed just below the visible part).
+- **No em dashes in LinkedIn notes**, and the landing page no longer mentions spoken notes.
+
 ## What's new in v14
 
 - **The greeting says what's ahead:** "It's 7 quick questions, then I'll show you who to meet and how to start the chat." (texting and browser).
@@ -208,6 +216,11 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 58 | The landing page promised spoken notes | Says "keeps your notes"; the dashboard keeps the keyboard-mic tip | v17 |
+| 57 | LinkedIn notes had em dashes | Dashes replaced, and the prompt forbids them | v17 |
+| 56 | New questions landed below the visible part of the chat | Scrolls to the newest message after buttons and progress update | v17 |
+| 55 | "Reply YES" with no button, and a YES step even when matches existed | Strong fits show at once; Yes button whenever a reply asks for YES | v17 |
+| 54 | Too many matches, wrong reasons ("at Acme like you"), duplicates | Strong fits first, loose fits with MORE; stricter reason rules; duplicates hidden | v17 |
 | 53 | Sam asked for founders but saw five ML engineers first, all with chess openers | People you asked to meet are listed first; openers vary; saved lines rewritten | v14 |
 | 52 | Testers didn't want to enter real details just to see matches | "Try with a sample profile" answers as Sam; sample profiles are hidden from everyone else | v14 |
 | 51 | A slow first reply showed only "typing…" | After 4 s: "Waking Kinnect up. The first reply can take a few seconds…" | v14 |

@@ -42,7 +42,7 @@ def test_merry_shipmas_spellings_are_one_event(client, typed):
 def test_spellings_match_each_other(client):
     onboard(client, "web-shipmas01", "MerryShipmas", "founder building climate software")
     last = onboard(client, "web-shipmas02", "https://luma.com/9t2p2jjs?tk=BvGMW2", "climate vc partner")
-    assert last[-1].startswith("You're in! 1 person at Merry Shipmas matches you.")
+    assert last[-1].startswith("You're in!\nYour match at Merry Shipmas")
 
 
 def test_typo_of_an_event_people_joined_merges(client):

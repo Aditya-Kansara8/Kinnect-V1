@@ -177,18 +177,25 @@ def test_matching_counts_and_top_three(client):
 
     reply = onboard(client, "web-fnd001", ev, "founder building climate software")[-1]
     # investor (both-way role fit) and ml engineer (one-way + tags) match; designer doesn't.
-    assert reply == "You're in! 2 people at lu.ma/demo match you. Want the list?"
+    assert reply.startswith("You're in!\nYour match")
 
+    # Strong fit first (the investor they asked for), then the loose-fit offer.
     top = list_only(web(client, "web-fnd001", "yes"))
     assert top.splitlines() == [
-        "Your matches at lu.ma/demo, best fit first:",
+        "Your match at lu.ma/demo:",
         "1. Priya, Climate vc partner at Ledgerly: why-investor",
         '   Open with: "open-investor"',
-        "2. Ravi, Ml engineer at a startup at Lab Z: why-ml engineer",
-        '   Open with: "open-ml engineer"',
         brain.HOW_TO_MEET.format(event="lu.ma/demo"),
+        brain.LOOSE_OFFER.format(who="1 more person is", share="shares"),
     ]
     assert "web-" not in top and "Shah" not in top
+    # MORE: the loose fits, numbered after the strong ones.
+    more = list_only(web(client, "web-fnd001", "MORE"))
+    assert more.splitlines()[:3] == [
+        brain.LOOSE_HEADER.format(event="lu.ma/demo"),
+        "2. Ravi, Ml engineer at a startup at Lab Z: why-ml engineer",
+        '   Open with: "open-ml engineer"',
+    ]
     assert web(client, "web-fnd001", "what?") == NUDGE
 
 
@@ -197,7 +204,7 @@ def test_sms_and_web_profiles_share_one_pool(client):
     onboard(client, "web-inv002", "Demo Night", "climate vc partner", name="Priya")
     for t in ("hi", "Demo Night", "Sam", "founder building climate software", "Acme", "skip", "x", "y"):
         assert text_in(client, "+14155550100", t).status_code == 200
-    assert client.sent[-1][1] == "You're in! 1 person at Demo Night matches you. Want your match?"
+    assert client.sent[-1][1].startswith("You're in!\nYour match")
     text_in(client, "+14155550100", "yes")
     assert "1. Priya, Climate vc partner at Acme: why-investor" in client.sent[-1][1]
     # And the browser tester sees the texter.

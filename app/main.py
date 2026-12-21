@@ -175,6 +175,11 @@ async def brain(body: BrainIn, request: Request, background: BackgroundTasks) ->
         label = label or (featured_event()[1] if suggested == featured_event()[0] else None)
         if label:
             suggestions = [label, person["event_label"]]
+    # A reply that asks for YES gets a Yes button.
+    if YES_ASK_RE.search(result.reply or "") and "Yes" not in suggestions:
+        suggestions = ["Yes", *suggestions]
+    if "Reply MORE" in (result.reply or "") and "MORE" not in suggestions:
+        suggestions = ["MORE", *suggestions]
     return BrainOut(
         reply=result.reply, model=result.model, latency_ms=result.latency_ms,
         suggestions=suggestions, progress=_progress(person), answered=answered,
@@ -222,6 +227,9 @@ def _placeholder(step: str | None, person: dict | None) -> str:
     if step == "event_confirm" and not (person or {}).get("event_key"):
         return "YES or NO"
     return PLACEHOLDERS.get(step or "", "Say hi")
+
+
+YES_ASK_RE = re.compile(r"Reply YES|Want (the list|to see|your match)", re.IGNORECASE)
 
 
 def _suggestions(step: str | None, person: dict | None = None) -> list[str]:

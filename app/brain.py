@@ -84,6 +84,18 @@ STILL_WAITING = "No one who fits at {event} yet. I'll text you as soon as someon
 FIRST_AT_EVENT_WEB = "You're one of the first at {event}! Text MATCHES later to see who's joined."
 STILL_WAITING_WEB = "No one who fits at {event} yet. Check back with MATCHES as more people join."
 DEMO_OFFER = " Want to see 3 demo matches meanwhile? Reply YES."
+YOU_ARE_IN_LIST = "You're in!"
+# Strong fits are exactly who you asked to meet; loose fits share an interest.
+NO_EXACT_FIT = (
+    "You're in! Nobody at {event} is exactly who you asked to meet yet, but {who} an interest with you. "
+    "Want to see them? Reply YES."
+)
+NO_EXACT_HEADER = "Nobody at {event} is exactly who you asked to meet yet, but these people share an interest with you:"
+LOOSE_OFFER = (
+    "Want loose fits too? {who} not exactly who you asked for, but {share} an interest with you. Reply MORE."
+)
+LOOSE_HEADER = "Loose fits at {event}: not exactly who you asked for, but you share an interest:"
+NO_LOOSE = "That's everyone who fits at {event} for now. Text MATCHES for your list."
 NO_STRONG_FIT = "You're in! No strong fit at {event} yet, but {others} here. Want to see who? Reply YES."
 WEAK_HEADER = "No strong fit at {event} yet, but here's who's there:"
 DEMO_HEADER = "No one at {event} yet, so here are {n} demo matches to show how it works:"
@@ -212,7 +224,7 @@ def _plain(text: str | None) -> str:
 # would otherwise become an event called START.
 NOT_EVENTS = {
     "start", "restart", "hi", "hii", "hello", "hey", "heyy", "yo", "sup", "hola", "help", "menu",
-    "matches", "match", "dashboard", "edit", "back", "skip", "yes", "no", "ok", "okay", "test", "stop",
+    "matches", "match", "more", "dashboard", "edit", "back", "skip", "yes", "no", "ok", "okay", "test", "stop",
 }
 
 
@@ -328,6 +340,9 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
             return await _top_three(store, llm, person)
         return NOT_DONE.format(question=QUESTIONS.get(step, ASK_EVENT_AGAIN))
 
+    if command == "more" and finished:
+        return await _top_three(store, llm, person, loose=True)
+
     if finished:
         try:
             handled = await _follow_up(store, llm, person, text, command)
@@ -432,7 +447,21 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
             await notify_matches(store, llm, me, matches, deliver)
 
         # A sample profile sees its matches but is never announced to them.
-        return Result(reply, followup if matches and not is_sample_id(phone) else None)
+        heads_up = followup if matches and not is_sample_id(phone) else None
+        humans = [m for m in matches if not is_bot_phone(m.get("phone"))]
+        fits, loose_fits = followups.split_fit(me, humans, True)
+        if not fits and loose_fits:
+            n = len(loose_fits)
+            who = "1 person shares" if n == 1 else f"{n} people share"
+            return Result(NO_EXACT_FIT.format(event=me.get("event_label") or "your event", who=who), heads_up)
+        # Strong fits: show the list straight away, no "Reply YES" step.
+        if fits:
+            shown = await _top_three(store, llm, {**me, "step": "ready"})
+            text = shown.reply if isinstance(shown, Result) else shown
+            logged = shown.log_reply if isinstance(shown, Result) else None
+            return Result(f"{YOU_ARE_IN_LIST}\n{text}", heads_up,
+                          log_reply=f"{YOU_ARE_IN_LIST}\n{logged}" if logged else None)
+        return Result(reply, heads_up)
 
     # Finished: "ready" or "waiting".
     if is_yes(text):
@@ -679,29 +708,44 @@ async def _lineup(store: Store, me: dict[str, Any]) -> tuple[list[dict[str, Any]
     return rank(me, candidates), below_bar(me, candidates)
 
 
-async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str | Result:
-    """Their match list: every real person who fits, best fit first, then a
-    "Bots for demo" section with the best few demo profiles.
+async def _top_three(store: Store, llm: LLM, me: dict[str, Any], loose: bool = False) -> str | Result:
+    """Their match list. Strong fits first: real people who are exactly who they
+    asked to meet, best fit first, then an offer of the loose fits (MORE), then a
+    "Bots for demo" section. `loose`: the loose fits alone, numbered after the
+    strong ones so MET 4 / LINKEDIN 4 mean the same everywhere.
 
-    If no real person clears the bar, the real people at the event who don't,
-    so nobody is told they're alone when they aren't. With no real people at
-    all, the demo profiles alone, clearly marked."""
+    With no strong fits, the loose fits (or, below the bar, the real people at
+    the event), so nobody is told they're alone when they aren't. With no real
+    people at all, the demo profiles alone, clearly marked."""
     event = me.get("event_label") or "your event"
     people, demos, strong = await followups.lineup(store, me)
     if not people and not demos:
         return (STILL_WAITING_WEB if me.get("source") == "web" else STILL_WAITING).format(event=event)
     if me.get("step") == "waiting" and strong:
         await store.upsert_person({"phone": me["phone"], "step": "ready"})
-    listed = people[: followups.MAX_LISTED]
-    copy = await _match_copy(store, llm, me, listed + demos)
-    mine, demo_copy = copy[: len(listed)], copy[len(listed):]
+    fits, loose_fits = followups.split_fit(me, people, strong)
 
-    def entries(group, texts, numbered=True):
+    def entries(group, texts, numbered=True, start=1):
         out = []
-        for i, (m, (why, opener)) in enumerate(zip(group, texts), start=1):
+        for i, (m, (why, opener)) in enumerate(zip(group, texts), start=start):
             out.append(f"{i}. {describe(m)}: {why}" if numbered else f"- {describe(m)}: {why}")
             out.append(OPEN_WITH.format(opener=opener))
         return out
+
+    if loose:
+        if not fits or not loose_fits:
+            return NO_LOOSE.format(event=event) if fits else await _top_three(store, llm, me)
+        listed = loose_fits[: followups.MAX_LISTED]
+        out = [LOOSE_HEADER.format(event=event)]
+        out += entries(listed, await _match_copy(store, llm, me, listed), start=len(fits) + 1)
+        if len(loose_fits) > len(listed):
+            out.append(f"+{len(loose_fits) - len(listed)} more at {event}.")
+        out.append(HOW_TO_MEET.format(event=event))
+        return await _with_dashboard(store, me, out)
+
+    listed = (fits or people)[: followups.MAX_LISTED]
+    copy = await _match_copy(store, llm, me, listed + demos)
+    mine, demo_copy = copy[: len(listed)], copy[len(listed):]
 
     if not listed:
         out = [(DEMO_HEADER_ONE if len(demos) == 1 else DEMO_HEADER).format(event=event, n=len(demos))]
@@ -711,12 +755,19 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any]) -> str | Result
 
     if not strong:
         out = [WEAK_HEADER.format(event=event)]
+    elif not fits:
+        out = [NO_EXACT_HEADER.format(event=event)]
     else:
         out = [f"Your matches at {event}, best fit first:" if len(listed) > 1 else f"Your match at {event}:"]
     out += entries(listed, mine)
-    if len(people) > len(listed):
-        out.append(f"+{len(people) - len(listed)} more at {event}.")
+    shown_from = fits or people
+    if len(shown_from) > len(listed):
+        out.append(f"+{len(shown_from) - len(listed)} more at {event}.")
     out.append(HOW_TO_MEET.format(event=event))
+    if fits and loose_fits:
+        n = len(loose_fits)
+        out.append(LOOSE_OFFER.format(who="1 more person is" if n == 1 else f"{n} more people are",
+                                      share="shares" if n == 1 else "share"))
     if demos:
         out.append(BOTS_HEADER)
         out += entries(demos, demo_copy, numbered=False)

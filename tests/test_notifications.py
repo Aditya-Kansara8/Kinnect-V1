@@ -48,7 +48,7 @@ def test_waiting_person_is_pinged_when_someone_who_fits_joins(client):
     ]
     assert "+10000000002" not in heads_ups(client, "+10000000001")[0]
     assert client.app_state.store.people["+10000000001"]["step"] == "ready"
-    assert texts_to(client, "+10000000002")[-1] == "You're in! 1 person at lu.ma/new matches you. Want your match?"
+    assert texts_to(client, "+10000000002")[-1].startswith("You're in!\nYour match")
 
 
 def test_eleventh_person_matches_two_of_ten(client):
@@ -68,7 +68,7 @@ def test_eleventh_person_matches_two_of_ten(client):
             "New match at lu.ma/demo: Grace, Founder building climate software at Tabletalk, why-founder. "
             "Reply MATCHES to see your list."
         ]
-    assert texts_to(client, "+10000000299")[-1] == "You're in! 2 people at lu.ma/demo match you. Want the list?"
+    assert texts_to(client, "+10000000299")[-1].startswith("You're in!\nYour match")
 
     # MATCHES sends every match, best fit first.
     text_in(client, "+10000000299", "MATCHES")
@@ -116,7 +116,7 @@ def test_texters_and_web_testers_notify_each_other(client):
     client.sent.clear()
     for t in ("hi", "lu.ma/demo", "Bo", "founder building climate software", "Co", "skip", "x", "y"):
         reply = web("web-founder01", t)
-    assert reply == "You're in! 1 person at lu.ma/demo matches you. Want your match?"
+    assert reply.startswith("You're in!\nYour match")
     # The texter gets a real heads-up text about the browser tester.
     assert [to for to, _ in client.sent] == ["+10000000701"]
     assert client.sent[0][1].startswith("New match at lu.ma/demo: Bo, Founder building climate software at Co")

@@ -322,9 +322,16 @@
     kids.push(h("p", { class: "lede" }, "At " + s.me.event + ". Find them in the room by name and use the “Open with” line. After you meet, tap “I met them” to save a note and get a LinkedIn note to send. Only you can see this page, so don't share the link."));
     if (s.incoming.length) kids.push(h("div", { class: "requests" }, s.incoming.map(requestCard)));
 
-    kids.push(h("h2", {}, s.people.length ? (s.strong ? "Best fit first" : "No strong fit yet, but here's who's there") : "No real people yet"));
+    const anyFit = s.people.some((p) => !p.loose);
+    kids.push(h("h2", {}, s.people.length ? (anyFit ? "Best fit first" : s.strong ? "Nobody is exactly who you asked for yet, but you share an interest" : "No strong fit yet, but here's who's there") : "No real people yet"));
     if (s.people.length) {
-      kids.push(h("div", { class: "people" }, s.people.map(personCard)));
+      const fits = s.people.filter((p) => !p.loose), loose = s.people.filter((p) => p.loose);
+      if (fits.length) kids.push(h("div", { class: "people" }, fits.map(personCard)));
+      if (loose.length) {
+        if (fits.length) kids.push(h("h2", {}, "Loose fits"),
+          h("p", { class: "muted" }, "Not exactly who you asked to meet, but you share an interest."));
+        kids.push(h("div", { class: "people" }, loose.map(personCard)));
+      }
       if (s.more) kids.push(h("p", { class: "muted" }, "+" + s.more + " more at " + s.me.event + "."));
     } else {
       kids.push(h("div", { class: "card empty" }, "Real people at " + s.me.event + " show up here as they join. " +

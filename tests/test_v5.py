@@ -70,7 +70,7 @@ def test_online_testers_see_demo_attendees_at_the_event(client):
     # Shared pool: a texter at the same event finds the browser tester (a founder) too.
     for t in ("hi", "Merry Shipmas", "Kim", "ml engineer at a startup", "Acme", "skip", "climate", "founders"):
         text_in(client, "+14155550150", t)
-    assert client.sent[-1] == ("+14155550150", "You're in! 1 person at Merry Shipmas matches you. Want your match?")
+    assert client.sent[-1][0] == "+14155550150" and client.sent[-1][1].startswith("You're in!\nYour match")
 
 
 def test_page_counts_unique_texters(client):

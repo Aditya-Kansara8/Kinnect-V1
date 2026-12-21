@@ -384,7 +384,7 @@
             <span class="step-num">03</span>
           </div>
           <h3>Get your list</h3>
-          <p>Your best matches at the event, each with a one-line reason. Then find them in the room: you get their first name, title and company, plus a line to open with. When someone new who fits joins, you get a heads-up. After you meet, your private dashboard keeps notes (typed or spoken) and asks for LinkedIns, shared only when the other person says yes.</p>
+          <p>Your best matches at the event, each with a one-line reason. Then find them in the room: you get their first name, title and company, plus a line to open with. When someone new who fits joins, you get a heads-up. After you meet, your private dashboard keeps your notes and asks for LinkedIns, shared only when the other person says yes.</p>
         </li>
       </ol>
     </div>
@@ -653,6 +653,11 @@
       showChips(r.ok ? data.suggestions : []);
       showProgress(r.ok ? data.progress : null);
       if (r.ok && data.placeholder) input.placeholder = data.placeholder;
+      // Buttons and the progress bar change the layout: bring the newest message into view.
+      requestAnimationFrame(() => {
+        const lastNode = log.lastElementChild;
+        if (lastNode && !lastNode.classList.contains("ml")) log.scrollTop = log.scrollHeight;
+      });
     } catch {
       hideTyping();
       bubble("Couldn't reach Kinnect. Try again.", "out");

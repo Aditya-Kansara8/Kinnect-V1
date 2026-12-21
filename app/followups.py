@@ -89,11 +89,38 @@ async def lineup(store: Store, me: dict[str, Any]) -> tuple[list[dict[str, Any]]
     come from here."""
     candidates = [c for c in await store.match_people(me["id"], me["event_key"], CANDIDATE_LIMIT)
                   if not is_sample_id(c.get("phone"))]
-    ranked = rank(me, candidates)
+    ranked = _dedupe(rank(me, candidates))
     strong = [m for m in ranked if not is_demo(m)]
-    people = strong or [m for m in below_bar(me, candidates) if not is_demo(m)]
+    people = strong or _dedupe([m for m in below_bar(me, candidates) if not is_demo(m)])
     demos = [m for m in ranked if is_demo(m)][:DEMO_SHOWN]
     return people, demos, bool(strong)
+
+
+def _dedupe(people: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One card per person: the same name, title and company twice (a test
+    signup made twice) shows once, the better-ranked one."""
+    seen, out = set(), []
+    for p in people:
+        key = tuple((p.get(k) or "").strip().lower() for k in ("name", "title", "company"))
+        if key in seen and any(key):
+            continue
+        seen.add(key)
+        out.append(p)
+    return out
+
+
+def split_fit(me: dict[str, Any], people: list[dict[str, Any]], strong: bool) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(strong fits, loose fits). Strong: exactly the kind of person `me` asked
+    to meet. Loose: everyone else who matches (a shared interest, or they want
+    someone like `me`). With no wants given, every match is a strong fit; below
+    the bar, nobody is."""
+    from .matching import wanted
+
+    if not strong:
+        return [], list(people)
+    if not me.get("wants_roles"):
+        return list(people), []
+    return [p for p in people if wanted(me, p)], [p for p in people if not wanted(me, p)]
 
 
 def numbered(people: list[dict[str, Any]], demos: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -304,6 +331,9 @@ async def board(store: Store, llm: LLM, me: dict[str, Any]) -> dict[str, Any]:
         }
 
     cards = [await card(p, w, o) for p, (w, o) in zip(listed + demos, copy)]
+    fit_ids = {p["id"] for p in split_fit(me, people, strong)[0]}
+    for c in cards:
+        c["loose"] = not c["demo"] and c["id"] not in fit_ids
     incoming = []
     for r in requests:
         if r["target_id"] == me["id"] and r["status"] == "pending":

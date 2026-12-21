@@ -526,6 +526,42 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 54. Too many matches, wrong reasons, duplicates (v17)
+
+**Problem.** A reviewer got 13 real matches plus 3 bots, several matched only on chess, which they never listed. One reason said "at Acme like you" for "Acme Test Co", another called someone a founder they wanted to meet when they'd asked for hiring managers, and Omar appeared twice.
+
+**Fix.** The list shows strong fits only: people who are exactly the kind you asked to meet. It ends with "Want loose fits too? … Reply MORE", and MORE lists the rest, numbered after the strong fits so MET and LINKEDIN numbers stay the same. Qwen gets `same_company` (exact company match) and `who_you_want`, may only say "you both" about shared interests, and may only call someone who you wanted when that's true. Identical name, title and company show once.
+
+---
+
+## 55. "Reply YES" with no button (v17)
+
+**Problem.** After the last answer Kinnect said "Want the list? Reply YES" even when matches existed, and there was no Yes button.
+
+**Fix.** With strong fits, the list comes straight away. Only when nobody is exactly who you asked for does it ask, and any reply asking for YES (or MORE) gets that button.
+
+---
+
+## 56. New questions landed out of view (v17)
+
+**Problem.** The buttons and progress bar update after the message is added, so each new question ended up just below the visible part of the chat (6 of 7 on a phone).
+
+**Fix.** The chat scrolls to the newest message after everything updates. A match list still opens at its start.
+
+---
+
+## 57. Em dashes in LinkedIn notes (v17)
+
+**Fix.** Notes are cleaned of em and en dashes, and the prompt says not to use them.
+
+---
+
+## 58. Spoken notes promised on the landing page (v17)
+
+**Fix.** Voice recording was removed in v8. The landing page now says the dashboard "keeps your notes"; the keyboard-mic tip stays on the dashboard.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

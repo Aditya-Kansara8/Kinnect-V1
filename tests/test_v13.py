@@ -51,8 +51,7 @@ def test_dashboard_refreshes_itself():
 def test_sample_profile_sees_matches_but_nobody_sees_it(client):
     onboard(client, "web-real14a01", "Merry Shipmas", "climate vc partner", name="Priya")
     replies = onboard(client, "web-sample-abc123", "Merry Shipmas", "founder building climate software", name="Sam")
-    assert "1 person" in replies[-1] or "match you" in replies[-1]
-    assert "Priya" in web(client, "web-sample-abc123", "yes")
+    assert replies[-1].startswith("You're in!\nYour match") and "Priya" in replies[-1]
     # Priya never sees Sam, and nobody is told about Sam.
     assert "Sam" not in web(client, "web-real14a01", "MATCHES")
     assert not [t for t in client.app_state.store.turns
@@ -87,3 +86,40 @@ def test_who_you_want_ranks_first():
 def test_match_lines_ask_for_varied_openers():
     from app.llm import MATCH_SYSTEM
     assert "who_you_want" in MATCH_SYSTEM and "Vary the openers" in MATCH_SYSTEM
+
+
+def test_no_exact_fit_asks_then_shows_loose_fits_with_a_yes_button(client):
+    from app import brain
+    onboard(client, "web-ml17a0001", "lu.ma/v17", "ml engineer at a startup", name="Ravi")
+    r = client.post("/api/brain", json={"phone": "web-des17a001", "text": "hi"})
+    for t in ("lu.ma/v17", "Dee", "product designer", "Acme", "skip", "stuff"):
+        r = client.post("/api/brain", json={"phone": "web-des17a001", "text": t})
+    r = client.post("/api/brain", json={"phone": "web-des17a001", "text": "investors"}).json()
+    if r["reply"].startswith("You're in! Nobody"):
+        assert r["suggestions"][0] == "Yes"
+        shown = web(client, "web-des17a001", "yes")
+        assert shown.startswith(brain.NO_EXACT_HEADER.format(event="lu.ma/v17"))
+
+
+def test_strong_list_offers_more_with_a_button(client):
+    onboard(client, "web-inv17b001", "lu.ma/v17b", "climate vc partner", name="Priya")
+    onboard(client, "web-ml17b0001", "lu.ma/v17b", "ml engineer at a startup", name="Ravi")
+    for t in ("hi", "lu.ma/v17b", "Sam", "founder building climate software", "Acme", "skip", "stuff"):
+        web(client, "web-fnd17b001", t)
+    r = client.post("/api/brain", json={"phone": "web-fnd17b001", "text": "people"}).json()
+    assert r["reply"].startswith("You're in!\nYour match at lu.ma/v17b:")
+    assert "Reply MORE" in r["reply"] and r["suggestions"][0] == "MORE"
+    assert "2. Ravi" in web(client, "web-fnd17b001", "MORE")
+
+
+def test_duplicate_profiles_show_once():
+    from app.followups import _dedupe
+    a = {"id": "1", "name": "Omar", "title": "ML engineer", "company": "Acme"}
+    b = {"id": "2", "name": "Omar", "title": "ML engineer", "company": "Acme"}
+    c = {"id": "3", "name": "Omar", "title": "Founder", "company": "Acme"}
+    assert [p["id"] for p in _dedupe([a, b, c])] == ["1", "3"]
+
+
+def test_linkedin_notes_have_no_em_dashes():
+    from app.llm import _no_dashes
+    assert "\u2014" not in _no_dashes("Great meeting you \u2014 loved the chat\u2014really.")

@@ -106,7 +106,7 @@ def test_real_people_come_first_and_bots_fill_the_rest(client):
     finish(client, "+14155550301", "climate vc partner", name="Priya Shah", company="Fund X")
     finish(client, "+14155550302", "founder building climate software", name="Grace", company="Tabletalk")
     # Count is real people only; demo profiles get their own section after them.
-    assert last(client, "+14155550302") == "You're in! 1 person at lu.ma/brunch matches you. Want the list?"
+    assert last(client, "+14155550302").startswith("You're in!\nYour match")
     text_in(client, "+14155550302", "yes")
     lines = no_openers(last(client, "+14155550302")).splitlines()
     assert lines[0] == "Your match at lu.ma/brunch:"
@@ -148,16 +148,20 @@ def test_more_than_three_people_are_all_listed_then_bots_for_demo(client):
     for i, title in enumerate(["climate vc partner", "climate vc partner", "ml engineer at a startup", "climate vc partner"]):
         finish(client, f"+1415555060{i}", title, name=f"P{i}", company=f"Co{i}")
     finish(client, "+14155550699", "founder building climate software", name="Grace", company="Tabletalk")
-    assert last(client, "+14155550699") == "You're in! 4 people at lu.ma/brunch match you. Want the list?"
+    assert last(client, "+14155550699").startswith("You're in!\nYour match")
     text_in(client, "+14155550699", "list")
     lines = no_openers(last(client, "+14155550699")).splitlines()
     assert lines[0] == "Your matches at lu.ma/brunch, best fit first:"
-    assert [line[:3] for line in lines[1:5]] == ["1. ", "2. ", "3. ", "4. "]
-    assert not any("(demo)" in line for line in lines[1:5])  # every real person before any bot
-    assert lines[5] == brain.HOW_TO_MEET.format(event="lu.ma/brunch")
+    # The three investors Grace asked for, then the loose-fit offer, then bots.
+    assert [line[:3] for line in lines[1:4]] == ["1. ", "2. ", "3. "]
+    assert not any("(demo)" in line for line in lines[1:4])  # every real person before any bot
+    assert lines[4] == brain.HOW_TO_MEET.format(event="lu.ma/brunch")
+    assert lines[5].startswith("Want loose fits too?")
     assert lines[6] == brain.BOTS_HEADER
     assert lines[7:] and all(line.startswith("- ") and "(demo)" in line for line in lines[7:])
     assert len(lines[7:]) <= followups.DEMO_SHOWN
+    text_in(client, "+14155550699", "MORE")
+    assert no_openers(last(client, "+14155550699")).splitlines()[1].startswith("4. ")
 
 
 def test_long_lists_are_capped_with_a_count(client, monkeypatch):
