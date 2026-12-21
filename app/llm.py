@@ -279,6 +279,7 @@ def honest_copy(me: dict[str, Any], other: dict[str, Any], why: str, opener: str
 
     shared = sorted(set(me.get("tags") or []) & set(other.get("tags") or []))
     why, opener = _no_dashes(why).strip(), _no_dashes(opener).strip()
+    why = re.sub(r"^They both\b", "You both", why)  # written to "me": the two of you
     if _WANT_CLAIM_RE.search(why) or (_SHARED_CLAIM_RE.search(why) and not _names_shared(why, shared)):
         why = ""
     if _SHARED_CLAIM_RE.search(opener) and not _names_shared(opener, shared):

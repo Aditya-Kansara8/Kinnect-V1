@@ -172,3 +172,9 @@ def test_no_claim_of_wanted_when_not_wanted():
 def test_start_has_no_edit_pencil(client):
     r = client.post("/api/brain", json={"text": "START", "phone": "web-pencilstart01"}).json()
     assert r["answered"] is None
+
+
+def test_they_both_becomes_you_both():
+    from app.llm import honest_copy
+    me, other = {"tags": ["chess"]}, {"title": "Analyst", "tags": ["chess"]}
+    assert honest_copy(me, other, "They both enjoy chess.", "Chess?")[0] == "You both enjoy chess."
