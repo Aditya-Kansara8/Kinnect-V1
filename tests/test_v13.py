@@ -131,3 +131,11 @@ def test_list_says_how_it_is_ranked():
     assert "ranked by who you asked to meet, then shared interests" in brain.RANKED_HEADER
     assert "ranked by who you asked to meet" in Path("app/page.html").read_text()
     assert "Ranked by who you asked to meet, then shared interests." in Path("app/dashboard.html").read_text()
+
+
+def test_sample_run_has_skip_and_no_stray_yes():
+    from pathlib import Path
+    page = Path("app/page.html").read_text()
+    assert 'id="skip-sample"' in page and "Skip to matches" in page
+    assert '"Founders", "YES"' not in page  # the list shows after the last answer; YES only when asked
+    assert "/Reply YES/i.test" in page

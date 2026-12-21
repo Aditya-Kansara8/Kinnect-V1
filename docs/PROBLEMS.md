@@ -580,6 +580,12 @@ A tester saw Maya (three shared interests) ranked below people with fewer in com
 
 ---
 
+## 61. Sample run repeated the list and couldn't be skipped (v19)
+
+A tester saw the match list twice at the end of the sample run: the sample still sent a YES from the pre-v17 flow, and YES shows the list again. They also had to watch every answer. The sample now sends YES only when Kinnect asks for it, and a "Skip to matches" button answers the rest without drawing each step.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

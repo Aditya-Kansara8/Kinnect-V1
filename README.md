@@ -88,6 +88,11 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
+## What's new in v19
+
+- **Sample run no longer shows the list twice.** The sample button used to send a final YES left over from before v17, which made Kinnect repeat the match list. It now sends YES only when the reply asks for it (an empty pool offering demo matches).
+- **Skip to matches.** While the sample runs, a "Skip to matches" button answers the remaining questions in the background and jumps straight to Sam's match list.
+
 ## What's new in v18
 
 - **Match lists say how they're ranked.** The header now reads "Your matches at {event}, ranked by who you asked to meet, then shared interests:", and the dashboard shows the same line under "Best fit first". A tester asked why someone with three shared interests ranked below someone with fewer: people in the role you asked for come first.

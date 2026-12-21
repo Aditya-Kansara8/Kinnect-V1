@@ -237,6 +237,8 @@
   .sample-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; }
   .sample-btn svg { color: var(--accent); }
   .sample-btn:hover { background: rgba(139, 123, 255, .24); }
+  .skip-btn { padding: 9px 16px; border-radius: 999px; border: 1.5px solid var(--line, rgba(255,255,255,.2)); background: transparent; color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; }
+  .skip-btn[hidden] { display: none; }
   .sample-btn:disabled { opacity: .6; cursor: default; }
   .reset { background: none; border: 0; color: var(--muted); padding: 0; font: inherit; font-size: .88rem; margin-top: 12px; text-decoration: underline; cursor: pointer; }
   .reset:hover { color: var(--ink); }
@@ -322,6 +324,7 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 9-14 9V3z"/></svg>
             Try with a sample profile
           </button>
+          <button class="skip-btn" id="skip-sample" type="button" hidden>Skip to matches</button>
           <span>Just looking? We'll answer as Sam, a sample ML engineer, and show you Sam's matches. Nobody else sees Sam.</span>
         </div>
         <div id="log" aria-live="polite"><div class="example" id="example" aria-label="Example match">
@@ -646,13 +649,14 @@
     const mine = bubble(text, "in");
     send.disabled = true;
     showTyping();
+    let data = null;
     try {
       const r = await fetch("/api/brain", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(rewind ? { text, phone: sessionId, rewind } : { text, phone: sessionId }),
       });
-      const data = await r.json();
+      data = await r.json();
       hideTyping();
       bubble(r.ok ? data.reply : ((r.status === 429 || r.status === 409) && data.detail) || "Something went wrong. Try again.", "out");
       if (r.ok && data.answered) addEdit(mine, data.answered);
@@ -673,6 +677,7 @@
       send.disabled = false;
       if (!sampling) input.focus();  // no keyboard popping up during a sample run
     }
+    return data;
   }
 
   form.addEventListener("submit", (e) => {
@@ -739,8 +744,22 @@
   // "Try with a sample profile": the same questions, answered for you as Sam.
   // A web-sample- id keeps Sam out of everyone else's matches and counts.
   const SAMPLE_ANSWERS = ["START", "Merry Shipmas", "Sam", "ML Engineer", "Northwind Labs", "Skip",
-    "chess, voice AI, rock climbing", "Founders", "YES"];
+    "chess, voice AI, rock climbing", "Founders"];  // the last answer shows the matches
   const sampleBtn = document.getElementById("sample");
+  const skipBtn = document.getElementById("skip-sample");
+  let skipSample = false;
+  skipBtn.addEventListener("click", () => { skipSample = true; skipBtn.disabled = true; });
+  // Answers one question without drawing it, for "Skip to matches".
+  async function answerQuietly(text) {
+    showTyping();
+    try {
+      await fetch("/api/brain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, phone: sessionId }),
+      });
+    } finally { hideTyping(); }
+  }
   sampleBtn.addEventListener("click", async () => {
     if (busy) return;
     sampleBtn.disabled = true;
@@ -750,10 +769,25 @@
     log.replaceChildren(example);
     showProgress(null);
     document.getElementById("try").scrollIntoView({ behavior: "smooth", block: "start" });
-    for (const answer of SAMPLE_ANSWERS) {
-      await sendText(answer);
-      await new Promise((r) => setTimeout(r, 450));
+    skipSample = false;
+    skipBtn.disabled = false;
+    skipBtn.hidden = false;
+    let skipped = false;
+    for (const [i, answer] of SAMPLE_ANSWERS.entries()) {
+      const last = i === SAMPLE_ANSWERS.length - 1;
+      if (skipSample && !last) {
+        if (!skipped) { bubble("Skipping ahead: answering the rest as Sam…", "out"); showChips([]); showProgress(null); skipped = true; }
+        busy = true;
+        try { await answerQuietly(answer); } catch {} finally { busy = false; }
+        continue;
+      }
+      const data = await sendText(answer);
+      // Matches show right after the last answer. Only an empty pool asks
+      // "Reply YES" for demo matches; answer that, never repeat the list.
+      if (last && data && /Reply YES/i.test(data.reply || "")) { await new Promise((r) => setTimeout(r, 450)); await sendText("YES"); }
+      if (!last && !skipSample) await new Promise((r) => setTimeout(r, 450));
     }
+    skipBtn.hidden = true;
     sampling = false;
     sampleBtn.disabled = false;
   });
