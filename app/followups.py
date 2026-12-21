@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .bots import is_bot_phone, is_sample_id
-from .llm import LLM
+from .llm import LLM, _no_dashes
 from .matching import below_bar, rank
 from .people import describe, first_name
 from .store import LINKEDIN_MAX_PER_HOUR, Store
@@ -301,11 +301,16 @@ async def board(store: Store, llm: LLM, me: dict[str, Any]) -> dict[str, Any]:
     else's LinkedIn unless they approved `me`'s request."""
     people, demos, strong = await lineup(store, me)
     listed = people[:MAX_LISTED]
+    shown_numbers = {id(p): i for i, p in enumerate(numbered(people, demos), start=1)}
+    fit_ids = {p["id"] for p in split_fit(me, people, strong)[0]}
+    if fit_ids:
+        demos = []  # same as the chat: demo bots only when nobody real fits
     copy = await match_copy(store, llm, me, listed + demos)
-    memos = {m["matched_person_id"]: m for m in await store.list_memos(me["id"])}
+    # Notes saved before v17 may still have em dashes: clean them on the way out.
+    memos = {m["matched_person_id"]: {**m, "linkedin_note": _no_dashes(m.get("linkedin_note") or "")}
+             for m in await store.list_memos(me["id"])}
     requests = await store.linkedin_requests(me["id"])
     asked = {r["target_id"]: r for r in requests if r["requester_id"] == me["id"]}
-    shown_numbers = {id(p): i for i, p in enumerate(numbered(people, demos), start=1)}
 
     async def card(p: dict[str, Any], why: str, opener: str) -> dict[str, Any]:
         req = asked.get(p["id"])
@@ -331,7 +336,6 @@ async def board(store: Store, llm: LLM, me: dict[str, Any]) -> dict[str, Any]:
         }
 
     cards = [await card(p, w, o) for p, (w, o) in zip(listed + demos, copy)]
-    fit_ids = {p["id"] for p in split_fit(me, people, strong)[0]}
     for c in cards:
         c["loose"] = not c["demo"] and c["id"] not in fit_ids
     incoming = []

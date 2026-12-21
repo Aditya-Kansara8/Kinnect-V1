@@ -318,6 +318,11 @@ async def _decide(store: Store, llm: LLM, phone: str, text: str, source: str) ->
 
     # Any first text, and RESET at any time, starts the questionnaire.
     if person is None or command == "reset" or not person.get("step"):
+        if person and person.get("id") and command == "reset":
+            try:  # a fresh start: old met notes and LinkedIn asks go too
+                await store.clear_history(person["id"])
+            except Exception as exc:
+                log.warning("reset: history not cleared: %s", type(exc).__name__)
         await store.upsert_person(_blank(phone, source))
         return GREETING
 

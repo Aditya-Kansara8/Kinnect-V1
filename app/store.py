@@ -60,6 +60,7 @@ class Store(Protocol):
     async def linkedin_requests(self, person_id: str) -> list[dict[str, Any]]: ...
     async def answer_linkedin(self, request_id: int, status: str) -> None: ...
     async def event_people(self, event_key: str) -> list[dict[str, Any]]: ...
+    async def clear_history(self, person_id: str) -> None: ...
 
 
 class MemoryStore:
@@ -185,6 +186,11 @@ class MemoryStore:
     async def linkedin_requests(self, person_id: str) -> list[dict[str, Any]]:
         rows = [dict(r) for r in self.li_requests if person_id in (r["requester_id"], r["target_id"])]
         return sorted(rows, key=lambda r: r["created_at"])
+
+    async def clear_history(self, person_id: str) -> None:
+        """RESET: their met notes and the LinkedIn requests they sent."""
+        self.memos = {k: v for k, v in self.memos.items() if k[0] != person_id}
+        self.li_requests = [r for r in self.li_requests if r["requester_id"] != person_id]
 
     async def answer_linkedin(self, request_id: int, status: str) -> None:
         for r in self.li_requests:
@@ -376,6 +382,13 @@ class SupabaseStore:
         )
         r.raise_for_status()
         return r.json()
+
+    async def clear_history(self, person_id: str) -> None:
+        """RESET: their met notes and the LinkedIn requests they sent."""
+        for table, column in (("memos", "person_id"), ("linkedin_requests", "requester_id")):
+            r = await self.client.delete(f"{self.rest}/{table}", params={column: f"eq.{person_id}"},
+                                         headers={**self.headers, "Prefer": "return=minimal"})
+            r.raise_for_status()
 
     async def request_linkedin(self, requester_id: str, target_id: str, max_per_hour: int) -> str:
         r = await self.client.post(

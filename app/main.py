@@ -215,7 +215,7 @@ PLACEHOLDERS = {
     "linkedin": "linkedin.com/in/you, or SKIP",
     "interests": "e.g. RAG, chess, climate",
     "wants": "e.g. founders, ML engineers",
-    "ready": "MATCHES, EDIT or DASHBOARD",
+    "ready": "MORE, MATCHES or DASHBOARD",
     "waiting": "MATCHES, EDIT or DASHBOARD",
 }
 
@@ -347,7 +347,7 @@ def _visits_label(visits: int | None) -> str:
 def _texters_label(texters: int | None) -> str:
     if texters is None:
         return ""
-    return f"{texters:,} " + ("person has" if texters == 1 else "people have") + " texted Kinnect · "
+    return f"{texters:,} " + ("person has" if texters == 1 else "people have") + " texted Kinnect across all events · "
 
 
 @app.get("/", response_class=HTMLResponse)

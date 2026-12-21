@@ -178,3 +178,35 @@ def test_they_both_becomes_you_both():
     from app.llm import honest_copy
     me, other = {"tags": ["chess"]}, {"title": "Analyst", "tags": ["chess"]}
     assert honest_copy(me, other, "They both enjoy chess.", "Chess?")[0] == "You both enjoy chess."
+
+
+def test_reset_clears_met_notes_and_sent_asks(client):
+    rick = _ask_ron(client, "+14155557001", "web-rickreset01")
+    store = client.app_state.store
+    me = store.people["web-rickreset01"]
+    ron_id = next(p["id"] for p in store.people.values() if p.get("name") == "Ron")
+    import asyncio
+    asyncio.run(store.save_memo({"person_id": me["id"], "matched_person_id": ron_id, "transcript": "x",
+                                 "summary": "s", "linkedin_note": "Hi Ron\u2014great"}))
+    assert client.get(f"/api/me/{rick}").json()["met"][0]["linkedin_note"] == "Hi Ron, great"  # old dashes cleaned
+    web(client, "web-rickreset01", "RESET")
+    assert not [k for k in store.memos if k[0] == me["id"]]
+    assert not [r for r in store.li_requests if r["requester_id"] == me["id"]]
+
+
+def test_dashboard_hides_bots_when_a_real_person_fits(client):
+    import asyncio
+    from tests.test_demo_bots import BotLLM, seed_demo_bots
+    asyncio.run(seed_demo_bots(client.app_state.store, BotLLM()))
+    onboard(client, "web-vcfit0001", "lu.ma/brunch", "climate vc partner", name="Priya")
+    onboard(client, "web-grfit0001", "lu.ma/brunch", "founder building climate software", name="Grace")
+    web(client, "web-grfit0001", "DASHBOARD")
+    people = client.get(f"/api/me/{token_of(client, 'web-grfit0001')}").json()["people"]
+    assert any(p["name"] == "Priya" for p in people) and not any(p["demo"] for p in people)
+
+
+def test_more_is_listed_and_hinted():
+    from pathlib import Path
+    page = Path("app/page.html").read_text()
+    assert "<kbd>MORE</kbd>" in page
+    assert "texted Kinnect across all events" in Path("app/main.py").read_text()

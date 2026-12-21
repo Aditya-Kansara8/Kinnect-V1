@@ -78,7 +78,7 @@ def test_page_counts_unique_texters(client):
     text_in(client, "+14155550101", "Merry Shipmas")
     text_in(client, "+14155550102", "hi")
     web(client, "web-notatexter", "hi")
-    assert "2 people have texted Kinnect · " in client.get("/").text
+    assert "2 people have texted Kinnect across all events · " in client.get("/").text
 
 
 def test_progress_counts_the_seven_questions(client):

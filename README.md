@@ -88,6 +88,13 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
+## What's new in v21
+
+- **RESET is a real fresh start.** It now also clears your met notes and the LinkedIn requests you sent. Older saved LinkedIn notes have em dashes removed when shown.
+- **Dashboard matches the chat.** Demo bots only show when no real person fits.
+- **Clearer counts.** The footer says "N people have texted Kinnect across all events", so it isn't read as the organizer's per-event count.
+- **MORE is easier to find.** Once you're done, the input hint says "MORE, MATCHES or DASHBOARD", and the landing page lists MORE under Commands.
+
 ## What's new in v20
 
 - **Match reasons can't make things up.** "Who you wanted to meet" is now written by Kinnect from the person's real title ("They're an ML engineer, who you wanted to meet."), never by the model, which had copied "founder" from its own example. Any reason or opener that claims something shared ("you both", "too") must name an interest the two people really share, or it's replaced with a plain line. No em dashes.

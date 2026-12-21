@@ -596,6 +596,12 @@ Asking for ML engineers returned 7 people plus 3 bots. The first list now stops 
 
 ---
 
+## 64. RESET kept old notes, dashboard bots, count labels, hidden MORE (v21)
+
+A v20 retest found that after RESET an old "Met Omar" note came back (with an em dash from before the dash fix), the dashboard still listed demo bots next to real fits, the footer's "texted" count read like the organizer's, and MORE wasn't mentioned in the input hint or Commands. RESET now deletes the person's met notes and sent LinkedIn requests, saved notes are cleaned of dashes when shown, the dashboard drops bots when someone real fits, the footer says "across all events", and MORE is in the hint and the Commands list.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.
