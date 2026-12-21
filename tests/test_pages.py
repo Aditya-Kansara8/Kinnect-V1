@@ -22,7 +22,7 @@ def test_landing_page_sections(client):
         "iMessage", "Android Messages", "Any SMS app",
         "No app to download. No signup.",
         "How it works", "Answer seven quick questions", "Get your list",
-        "1. Priya, ML Engineer at Ledgerly:</b> you both work on RAG and play chess",
+        "1. Priya, ML Engineer at Ledgerly:</b> They're an ML engineer, who you wanted to meet. You both work on RAG.",
         "<kbd>MATCHES</kbd>", "<kbd>RESET</kbd>", "<kbd>START</kbd>",
         "Your number is never shared, and Kinnect never texts anyone for you.",
         "Then find them in the room",
