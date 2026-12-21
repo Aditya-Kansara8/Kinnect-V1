@@ -151,7 +151,7 @@ def test_more_than_three_people_are_all_listed_then_bots_for_demo(client):
     assert last(client, "+14155550699").startswith("You're in!\nYour match")
     text_in(client, "+14155550699", "list")
     lines = no_openers(last(client, "+14155550699")).splitlines()
-    assert lines[0] == "Your matches at lu.ma/brunch, best fit first:"
+    assert lines[0] == brain.RANKED_HEADER.format(event="lu.ma/brunch")
     # The three investors Grace asked for, then the loose-fit offer, then bots.
     assert [line[:3] for line in lines[1:4]] == ["1. ", "2. ", "3. "]
     assert not any("(demo)" in line for line in lines[1:4])  # every real person before any bot

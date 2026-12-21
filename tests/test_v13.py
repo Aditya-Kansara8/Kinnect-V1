@@ -123,3 +123,11 @@ def test_duplicate_profiles_show_once():
 def test_linkedin_notes_have_no_em_dashes():
     from app.llm import _no_dashes
     assert "\u2014" not in _no_dashes("Great meeting you \u2014 loved the chat\u2014really.")
+
+
+def test_list_says_how_it_is_ranked():
+    from pathlib import Path
+    from app import brain
+    assert "ranked by who you asked to meet, then shared interests" in brain.RANKED_HEADER
+    assert "ranked by who you asked to meet" in Path("app/page.html").read_text()
+    assert "Ranked by who you asked to meet, then shared interests." in Path("app/dashboard.html").read_text()

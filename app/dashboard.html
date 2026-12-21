@@ -329,7 +329,8 @@
     kids.push(h("h2", {}, s.people.length ? (anyFit ? "Best fit first" : s.strong ? "Nobody is exactly who you asked for yet, but you share an interest" : "No strong fit yet, but here's who's there") : "No real people yet"));
     if (s.people.length) {
       const fits = s.people.filter((p) => !p.loose), loose = s.people.filter((p) => p.loose);
-      if (fits.length) kids.push(h("div", { class: "people" }, fits.map(personCard)));
+      if (fits.length) kids.push(h("p", { class: "muted" }, "Ranked by who you asked to meet, then shared interests."),
+        h("div", { class: "people" }, fits.map(personCard)));
       if (loose.length) {
         if (fits.length) kids.push(h("h2", {}, "Loose fits"),
           h("p", { class: "muted" }, "Not exactly who you asked to meet, but you share an interest."));

@@ -88,6 +88,10 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
+## What's new in v18
+
+- **Match lists say how they're ranked.** The header now reads "Your matches at {event}, ranked by who you asked to meet, then shared interests:", and the dashboard shows the same line under "Best fit first". A tester asked why someone with three shared interests ranked below someone with fewer: people in the role you asked for come first.
+
 ## What's new in v17
 
 - **Strong fits first, loose fits on request.** The list shows only the people who are exactly who you asked to meet. Then: "Want loose fits too? 4 more people are not exactly who you asked for, but share an interest with you. Reply MORE." MORE lists them, numbered after the strong fits. The dashboard has a "Loose fits" section.

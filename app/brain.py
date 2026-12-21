@@ -85,6 +85,8 @@ FIRST_AT_EVENT_WEB = "You're one of the first at {event}! Text MATCHES later to 
 STILL_WAITING_WEB = "No one who fits at {event} yet. Check back with MATCHES as more people join."
 DEMO_OFFER = " Want to see 3 demo matches meanwhile? Reply YES."
 YOU_ARE_IN_LIST = "You're in!"
+# Says how the list is ordered, so the order feels earned.
+RANKED_HEADER = "Your matches at {event}, ranked by who you asked to meet, then shared interests:"
 # Strong fits are exactly who you asked to meet; loose fits share an interest.
 NO_EXACT_FIT = (
     "You're in! Nobody at {event} is exactly who you asked to meet yet, but {who} an interest with you. "
@@ -758,7 +760,7 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any], loose: bool = F
     elif not fits:
         out = [NO_EXACT_HEADER.format(event=event)]
     else:
-        out = [f"Your matches at {event}, best fit first:" if len(listed) > 1 else f"Your match at {event}:"]
+        out = [RANKED_HEADER.format(event=event) if len(listed) > 1 else f"Your match at {event}:"]
     out += entries(listed, mine)
     shown_from = fits or people
     if len(shown_from) > len(listed):

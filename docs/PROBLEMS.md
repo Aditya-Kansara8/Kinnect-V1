@@ -574,6 +574,12 @@ The footer's texter count (everyone who ever texted) and the organizer's "texted
 
 ---
 
+## 60. Match order looked random (v18)
+
+A tester saw Maya (three shared interests) ranked below people with fewer in common, with nothing saying why. The order was right: people in the role you asked to meet come first, then shared interests. The text list header and the dashboard now say "ranked by who you asked to meet, then shared interests".
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

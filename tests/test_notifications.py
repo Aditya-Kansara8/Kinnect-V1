@@ -72,7 +72,7 @@ def test_eleventh_person_matches_two_of_ten(client):
 
     # MATCHES sends every match, best fit first.
     text_in(client, "+10000000299", "MATCHES")
-    assert texts_to(client, "+10000000299")[-1].splitlines()[0] == "Your matches at lu.ma/demo, best fit first:"
+    assert texts_to(client, "+10000000299")[-1].splitlines()[0] == brain.RANKED_HEADER.format(event="lu.ma/demo")
     # And the investors can pull their list right away.
     text_in(client, "+10000000201", "matches")
     assert "1. Grace, Founder building climate software at Tabletalk: why-founder" in texts_to(client, "+10000000201")[-1]
