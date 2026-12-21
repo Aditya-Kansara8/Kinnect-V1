@@ -88,6 +88,10 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
+## What's new in v23
+
+- **Dashboard greeting fits your setup state.** Opened before you've finished the questions, the dashboard chat says "You haven't finished setting up yet…", offers only RESET and hints "Your answer", instead of MATCHES, MET 1 and LINKEDIN 1.
+
 ## What's new in v22
 
 - **Landing page example matches the app.** The example chat now goes from the last answer straight to "You're in!", the ranked top 3 and "Reply MORE", with no "Want the list?" step or bots.

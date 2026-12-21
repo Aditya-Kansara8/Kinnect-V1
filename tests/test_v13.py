@@ -220,3 +220,10 @@ def test_dashboard_chat_follows_the_question_and_example_is_current():
     page = Path("app/page.html").read_text()
     assert "Want the list?" not in page and 'under "Bots for demo"' not in page
     assert "Want more? 3 more who you asked to meet. Reply MORE." in page
+
+
+def test_dashboard_greeting_waits_for_setup_state():
+    from pathlib import Path
+    dash = Path("app/dashboard.html").read_text()
+    assert "load().then(greet);" in dash
+    assert "You haven't finished setting up yet." in dash and 'showChips(["RESET"])' in dash

@@ -608,6 +608,12 @@ A v21 retest found the landing page example still showed "Want the list? yes" an
 
 ---
 
+## 66. Dashboard greeting offered commands before setup was done (v23)
+
+Opening the dashboard mid-setup showed "Try MATCHES, MET 1 or LINKEDIN 1" with those buttons. The greeting now waits for the first load: finished profiles get the commands, unfinished ones get a "finish setting up" line, a RESET button and a "Your answer" hint.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

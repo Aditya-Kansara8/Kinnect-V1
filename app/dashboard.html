@@ -210,8 +210,10 @@
     try {
       state = await call("");
       render();
+      return true;
     } catch (e) {
       main.replaceChildren(h("h1", {}, "Your people"), h("p", { class: "lede" }, e.message));
+      return false;
     }
   }
 
@@ -441,8 +443,18 @@
       h("button", { class: "quick-reply", type: "button", onclick: () => { input.value = label; form.requestSubmit(); } }, label)));
   }
   const DEFAULT_HINT = input.placeholder;
-  bubble("This is the same Kinnect you text. Try MATCHES, MET 1: what you talked about, or LINKEDIN 1.", "out");
-  showChips(["MATCHES", "MET 1: ", "LINKEDIN 1"]);
+  // The opening line depends on whether setup is finished: dashboard commands
+  // make no sense halfway through the questions.
+  function greet(finished) {
+    if (finished) {
+      bubble("This is the same Kinnect you text. Try MATCHES, MET 1: what you talked about, or LINKEDIN 1.", "out");
+      showChips(["MATCHES", "MET 1: ", "LINKEDIN 1"]);
+    } else {
+      bubble("You haven't finished setting up yet. Answer Kinnect's last question here, or send RESET to start over.", "out");
+      showChips(["RESET"]);
+      input.placeholder = "Your answer";
+    }
+  }
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -480,7 +492,7 @@
   fab.addEventListener("click", () => { panel.classList.add("open"); fab.hidden = true; input.focus(); });
   document.getElementById("chat-close").addEventListener("click", () => { panel.classList.remove("open"); fab.hidden = false; fab.focus(); });
 
-  load();
+  load().then(greet);
 
   // Keep the page fresh: a LinkedIn someone shares (by text or on their dashboard)
   // shows up within seconds, without reloading. Skipped while you're typing.
