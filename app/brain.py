@@ -75,7 +75,7 @@ ASK_LINKEDIN = (
     "Reply SKIP to skip."
 )
 ASK_LINKEDIN_AGAIN = "That doesn't look like a LinkedIn profile link (linkedin.com/in/...). Send it again, or SKIP."
-ASK_INTERESTS = "Nice. What are you into? A few interests is perfect."
+ASK_INTERESTS = "What are you into? A few interests is perfect."
 ASK_WANTS = "Last one: who do you want to meet tonight?"
 NUDGE = "Text MATCHES for your list, EDIT to change an answer, or RESET to start over."
 FIRST_AT_EVENT = "You're one of the first at {event}! I'll text you as soon as someone who fits joins."

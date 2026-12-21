@@ -86,10 +86,10 @@
   <p class="error" id="error" role="alert" hidden></p>
 
   <section class="tiles" aria-label="Totals">
-    <div class="tile"><p class="label">Attendees signed up</p><p class="value" id="attendees">–</p><p class="sub" id="sources">&nbsp;</p></div>
-    <div class="tile"><p class="label">Matches made</p><p class="value" id="matches">–</p><p class="sub">pairs of attendees who fit each other</p></div>
-    <div class="tile"><p class="label">Attendees with a match</p><p class="value" id="share">–</p><p class="sub" id="matched">&nbsp;</p></div>
-    <div class="tile"><p class="label">Matches per attendee</p><p class="value" id="per">–</p><p class="sub">on average</p></div>
+    <div class="tile"><p class="label">Attendees signed up</p><p class="value" id="attendees">…</p><p class="sub" id="sources">&nbsp;</p></div>
+    <div class="tile"><p class="label">Matches made</p><p class="value" id="matches">…</p><p class="sub">pairs of attendees who fit each other</p></div>
+    <div class="tile"><p class="label">Attendees with a match</p><p class="value" id="share">…</p><p class="sub" id="matched">&nbsp;</p></div>
+    <div class="tile"><p class="label">Matches per attendee</p><p class="value" id="per">…</p><p class="sub">on average</p></div>
   </section>
 
   <section class="panels">
@@ -105,7 +105,7 @@
     </div>
   </section>
 
-  <p class="foot" id="foot">Updates every 30 seconds.</p>
+  <p class="foot" id="foot">Loading live stats…</p>
 </main>
 
 <script>
@@ -143,6 +143,8 @@
 
   async function load() {
     const event = $("event").value.trim();
+    // A sleeping server takes a few seconds to answer: say so instead of empty tiles.
+    const slow = setTimeout(() => { if ($("attendees").textContent === "…") $("foot").textContent = "Waking Kinnect up. Stats will appear in a few seconds…"; }, 3000);
     try {
       const r = await fetch("/api/organizer?event=" + encodeURIComponent(event));
       const d = await r.json();
@@ -163,6 +165,8 @@
     } catch (e) {
       $("error").textContent = e.message || "Couldn't load that event.";
       $("error").hidden = false;
+    } finally {
+      clearTimeout(slow);
     }
   }
 

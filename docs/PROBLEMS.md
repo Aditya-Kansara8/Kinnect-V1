@@ -562,6 +562,18 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 59. Small polish from the same review (v17)
+
+- **Organizer view looked empty.** It always loaded on open, but while the server woke up the tiles showed dashes. Now they show "…" and, after 3 seconds, "Waking Kinnect up. Stats will appear in a few seconds…".
+- **Progress bar full before the last answer.** It now fills by questions answered, so question 7 shows 6/7.
+- **"Nice." after skipping LinkedIn.** The interests question no longer starts with "Nice.".
+- **Bright white scrollbar.** The chat (and dashboard) use a thin purple scrollbar.
+- **QR code on phones.** Hidden under 760 px, since you can't scan your own screen; the Text START button does the job.
+
+The footer's texter count (everyone who ever texted) and the organizer's "texted" count (finished profiles at this event) measure different things, so they can differ.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

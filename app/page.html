@@ -76,6 +76,12 @@
   .hero-actions { display: flex; flex-direction: column; align-items: center; gap: 32px; }
   .hero-cta { display: flex; flex-direction: column; align-items: center; }
   .qr-card { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  /* On a phone you can't scan your own screen: the Text START button does the job. */
+  @media (max-width: 759px) { .qr-card { display: none; } }
+  #log { scrollbar-width: thin; scrollbar-color: rgba(139, 123, 255, .45) transparent; }
+  #log::-webkit-scrollbar { width: 8px; }
+  #log::-webkit-scrollbar-thumb { background: rgba(139, 123, 255, .45); border-radius: 8px; }
+  #log::-webkit-scrollbar-track { background: transparent; }
   .qr-link { display: block; padding: 10px; border-radius: 18px; background: #fff; box-shadow: 0 10px 40px rgba(139, 123, 255, .25); transition: transform .15s ease; }
   .qr-link:hover { transform: translateY(-2px); }
   .qr-link svg { display: block; width: 148px; height: 148px; shape-rendering: crispEdges; }
@@ -627,7 +633,7 @@
     const left = p.total - p.step;
     document.getElementById("progress-label").textContent = "Question " + p.step + " of " + p.total +
       (left ? " · " + left + " more to your matches" : " · last one, then your matches");
-    document.getElementById("progress-fill").style.width = Math.round((p.step / p.total) * 100) + "%";
+    document.getElementById("progress-fill").style.width = Math.round(((p.step - 1) / p.total) * 100) + "%";  // answered so far
   }
   showChips(["START"]);
 

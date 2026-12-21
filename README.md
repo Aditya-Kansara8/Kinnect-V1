@@ -95,6 +95,7 @@ Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 - **Truthful reasons.** Qwen gets `same_company` and `who_you_want` flags and only says "you both" about interests you actually share. Exact duplicate profiles show once.
 - **The chat scrolls to each new question** (before, most questions landed just below the visible part).
 - **No em dashes in LinkedIn notes**, and the landing page no longer mentions spoken notes.
+- **Polish:** the organizer page shows "Waking Kinnect up" instead of empty dashes while the server starts; the progress bar counts answered questions (not full until you finish); no "Nice." after skipping LinkedIn; a thin purple scrollbar in the chat; no QR code on phones.
 
 ## What's new in v14
 
@@ -216,6 +217,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 59 | Organizer tiles showed dashes while the server woke; full progress bar before the last answer; "Nice." after skipping LinkedIn; white scrollbar; QR on phones | Loading and waking messages; bar counts answered questions; neutral wording; themed scrollbar; QR hidden under 760 px | v17 |
 | 58 | The landing page promised spoken notes | Says "keeps your notes"; the dashboard keeps the keyboard-mic tip | v17 |
 | 57 | LinkedIn notes had em dashes | Dashes replaced, and the prompt forbids them | v17 |
 | 56 | New questions landed below the visible part of the chat | Scrolls to the newest message after buttons and progress update | v17 |
