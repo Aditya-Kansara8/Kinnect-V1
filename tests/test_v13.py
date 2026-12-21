@@ -85,7 +85,7 @@ def test_who_you_want_ranks_first():
 
 def test_match_lines_ask_for_varied_openers():
     from app.llm import MATCH_SYSTEM
-    assert "who_you_want" in MATCH_SYSTEM and "Vary the openers" in MATCH_SYSTEM
+    assert "the app adds that itself" in MATCH_SYSTEM and "Vary the openers" in MATCH_SYSTEM
 
 
 def test_no_exact_fit_asks_then_shows_loose_fits_with_a_yes_button(client):
@@ -139,3 +139,36 @@ def test_sample_run_has_skip_and_no_stray_yes():
     assert 'id="skip-sample"' in page and "Skip to matches" in page
     assert '"Founders", "YES"' not in page  # the list shows after the last answer; YES only when asked
     assert "/Reply YES/i.test" in page
+
+
+def test_who_you_wanted_uses_their_real_title():
+    from app.llm import honest_copy
+    me = {"tags": ["rag", "evals"], "wants_roles": ["ml engineer"], "role": "data engineer"}
+    omar = {"name": "Omar", "title": "ML engineer", "role": "ml engineer", "tags": ["rag"]}
+    why, opener = honest_copy(me, omar, "They're a founder, who you wanted to meet, and you both work on RAG.",
+                              "Hey, you work on RAG too\u2014how are you tackling evals?")
+    assert why.startswith("They're an ML engineer, who you wanted to meet.")
+    assert "founder" not in why
+    assert "\u2014" not in opener and "rag" in opener.lower()
+
+
+def test_made_up_shared_interest_is_replaced():
+    from app.llm import honest_copy
+    me = {"tags": ["rag"], "wants_roles": ["founder"]}
+    tim = {"title": "ML Engineer", "role": "ml engineer", "tags": ["chess", "rag"]}
+    why, opener = honest_copy(me, tim, "You both love chess.", "Do you play chess too?")
+    assert "chess" not in why and "chess" not in opener.lower()
+    assert "wanted to meet" not in why  # Tim isn't who they asked for
+
+
+def test_no_claim_of_wanted_when_not_wanted():
+    from app.llm import honest_copy
+    me = {"tags": ["rag"], "wants_roles": ["founder"]}
+    priya = {"title": "AI Engineer", "role": "ai engineer", "tags": ["rag"]}
+    why, _ = honest_copy(me, priya, "You're a data engineer who wanted to meet an ML engineer.", "Hi?")
+    assert "wanted" not in why and "rag" in why.lower()
+
+
+def test_start_has_no_edit_pencil(client):
+    r = client.post("/api/brain", json={"text": "START", "phone": "web-pencilstart01"}).json()
+    assert r["answered"] is None

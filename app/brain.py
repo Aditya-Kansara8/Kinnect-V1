@@ -97,6 +97,10 @@ LOOSE_OFFER = (
     "Want loose fits too? {who} not exactly who you asked for, but {share} an interest with you. Reply MORE."
 )
 LOOSE_HEADER = "Loose fits at {event}: not exactly who you asked for, but you share an interest:"
+# The first list stops at 3 people so it reads as a shortlist; MORE shows the rest.
+SHOWN_FIRST = 3
+MORE_OFFER = "Want more? {more}. Reply MORE."
+MORE_HEADER = "More at {event}:"
 NO_LOOSE = "That's everyone who fits at {event} for now. Text MATCHES for your list."
 NO_STRONG_FIT = "You're in! No strong fit at {event} yet, but {others} here. Want to see who? Reply YES."
 WEAK_HEADER = "No strong fit at {event} yet, but here's who's there:"
@@ -734,18 +738,26 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any], loose: bool = F
             out.append(OPEN_WITH.format(opener=opener))
         return out
 
+    primary = fits or people  # the group the first list is drawn from
+    later = primary[SHOWN_FIRST:]  # same group, past the first 3
+    loose_later = loose_fits if fits else []
+
     if loose:
-        if not fits or not loose_fits:
-            return NO_LOOSE.format(event=event) if fits else await _top_three(store, llm, me)
-        listed = loose_fits[: followups.MAX_LISTED]
-        out = [LOOSE_HEADER.format(event=event)]
-        out += entries(listed, await _match_copy(store, llm, me, listed), start=len(fits) + 1)
-        if len(loose_fits) > len(listed):
-            out.append(f"+{len(loose_fits) - len(listed)} more at {event}.")
+        if not later and not loose_later:
+            return NO_LOOSE.format(event=event) if primary else await _top_three(store, llm, me)
+        out, n = [], SHOWN_FIRST + 1
+        for group, header in ((later, MORE_HEADER), (loose_later, LOOSE_HEADER)):
+            group = group[: followups.MAX_LISTED]
+            if group:
+                out.append(header.format(event=event))
+                out += entries(group, await _match_copy(store, llm, me, group), start=n)
+            n = len(primary) + 1  # loose fits keep their place after the whole group
         out.append(HOW_TO_MEET.format(event=event))
         return await _with_dashboard(store, me, out)
 
-    listed = (fits or people)[: followups.MAX_LISTED]
+    listed = primary[:SHOWN_FIRST]
+    # Demo bots only fill an empty room; next to real people they're noise.
+    demos = [] if fits else demos
     copy = await _match_copy(store, llm, me, listed + demos)
     mine, demo_copy = copy[: len(listed)], copy[len(listed):]
 
@@ -762,12 +774,15 @@ async def _top_three(store: Store, llm: LLM, me: dict[str, Any], loose: bool = F
     else:
         out = [RANKED_HEADER.format(event=event) if len(listed) > 1 else f"Your match at {event}:"]
     out += entries(listed, mine)
-    shown_from = fits or people
-    if len(shown_from) > len(listed):
-        out.append(f"+{len(shown_from) - len(listed)} more at {event}.")
     out.append(HOW_TO_MEET.format(event=event))
-    if fits and loose_fits:
-        n = len(loose_fits)
+    if later:
+        k = len(later)
+        more = f"{k} more " + ("who you asked to meet" if fits else ("person" if k == 1 else "people")) + f" at {event}"
+        if loose_later:
+            more += f", plus {len(loose_later)} loose fit" + ("" if len(loose_later) == 1 else "s")
+        out.append(MORE_OFFER.format(more=more))
+    elif loose_later:
+        n = len(loose_later)
         out.append(LOOSE_OFFER.format(who="1 more person is" if n == 1 else f"{n} more people are",
                                       share="shares" if n == 1 else "share"))
     if demos:

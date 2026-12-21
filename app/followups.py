@@ -24,7 +24,7 @@ from .store import LINKEDIN_MAX_PER_HOUR, Store
 log = logging.getLogger("kinnect.followups")
 
 CANDIDATE_LIMIT = 200
-COPY_VERSION = 2  # v14: who-you-want first, varied openers
+COPY_VERSION = 3  # v20: who-you-want written by the app, shared claims checked, no dashes
 MAX_LISTED = 25  # real people in one list; the rest are counted
 DEMO_SHOWN = 3  # demo profiles shown under "Bots for demo"
 

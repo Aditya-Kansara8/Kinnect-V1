@@ -155,6 +155,8 @@ async def brain(body: BrainIn, request: Request, background: BackgroundTasks) ->
         raise HTTPException(status_code=409, detail="That answer can't be edited any more. Type it instead.")
     try:
         answered = answered_step(await store.get_person(session)) if body.token is None else None
+        if body.text.strip().lower() == "start":
+            answered = None  # START isn't an answer: no edit pencil under it
     except Exception:
         answered = None
     result = await handle_message(store, request.app.state.llm, session, body.text, source)

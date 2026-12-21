@@ -101,7 +101,7 @@ def test_bots_match_every_profile_and_every_event(client):
         assert shown.count("(demo)") == 3, shown
 
 
-def test_real_people_come_first_and_bots_fill_the_rest(client):
+def test_real_strong_fits_leave_the_bots_out(client):
     seed(client)
     finish(client, "+14155550301", "climate vc partner", name="Priya Shah", company="Fund X")
     finish(client, "+14155550302", "founder building climate software", name="Grace", company="Tabletalk")
@@ -112,9 +112,8 @@ def test_real_people_come_first_and_bots_fill_the_rest(client):
     assert lines[0] == "Your match at lu.ma/brunch:"
     assert lines[1].startswith("1. Priya, Climate vc partner at Fund X:")
     assert lines[2] == brain.HOW_TO_MEET.format(event="lu.ma/brunch")
-    assert lines[3] == brain.BOTS_HEADER
-    assert all(line.startswith("- ") and "(demo)" in line for line in lines[4:])
-    assert lines[4:]
+    # Demo bots only fill an empty room; next to a real fit they're noise.
+    assert brain.BOTS_HEADER not in lines and not any("(demo)" in line for line in lines)
 
 
 def test_bots_are_never_texted_or_notified(client):
@@ -143,7 +142,7 @@ def test_schema_inserts_the_same_bots():
     assert "match_everyone = true" in sql
 
 
-def test_more_than_three_people_are_all_listed_then_bots_for_demo(client):
+def test_first_list_is_three_strong_fits_then_more(client):
     seed(client)
     for i, title in enumerate(["climate vc partner", "climate vc partner", "ml engineer at a startup", "climate vc partner"]):
         finish(client, f"+1415555060{i}", title, name=f"P{i}", company=f"Co{i}")
@@ -152,24 +151,23 @@ def test_more_than_three_people_are_all_listed_then_bots_for_demo(client):
     text_in(client, "+14155550699", "list")
     lines = no_openers(last(client, "+14155550699")).splitlines()
     assert lines[0] == brain.RANKED_HEADER.format(event="lu.ma/brunch")
-    # The three investors Grace asked for, then the loose-fit offer, then bots.
+    # The three investors Grace asked for, then the loose-fit offer. No bots.
     assert [line[:3] for line in lines[1:4]] == ["1. ", "2. ", "3. "]
-    assert not any("(demo)" in line for line in lines[1:4])  # every real person before any bot
     assert lines[4] == brain.HOW_TO_MEET.format(event="lu.ma/brunch")
     assert lines[5].startswith("Want loose fits too?")
-    assert lines[6] == brain.BOTS_HEADER
-    assert lines[7:] and all(line.startswith("- ") and "(demo)" in line for line in lines[7:])
-    assert len(lines[7:]) <= followups.DEMO_SHOWN
+    assert not any("(demo)" in line for line in lines)
     text_in(client, "+14155550699", "MORE")
     assert no_openers(last(client, "+14155550699")).splitlines()[1].startswith("4. ")
 
 
-def test_long_lists_are_capped_with_a_count(client, monkeypatch):
-    monkeypatch.setattr(followups, "MAX_LISTED", 2)
+def test_first_list_stops_at_three_and_more_shows_the_rest(client):
     for i in range(4):
         finish(client, f"+1415555070{i}", "climate vc partner", name=f"P{i}")
     finish(client, "+14155550799", "founder building climate software", name="Grace")
     text_in(client, "+14155550799", "yes")
     lines = no_openers(last(client, "+14155550799")).splitlines()
-    assert lines[1].startswith("1. ") and lines[2].startswith("2. ")
-    assert lines[3] == "+2 more at lu.ma/brunch."
+    assert [line[:3] for line in lines[1:4]] == ["1. ", "2. ", "3. "]
+    assert lines[5] == "Want more? 1 more who you asked to meet at lu.ma/brunch. Reply MORE."
+    text_in(client, "+14155550799", "MORE")
+    more = no_openers(last(client, "+14155550799")).splitlines()
+    assert more[0] == "More at lu.ma/brunch:" and more[1].startswith("4. ")

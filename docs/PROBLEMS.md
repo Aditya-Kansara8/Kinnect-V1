@@ -586,6 +586,16 @@ A tester saw the match list twice at the end of the sample run: the sample still
 
 ---
 
+## 62. Match reasons still made things up (v20)
+
+A retest found Omar, an ML engineer, called "a founder, who you wanted to meet", and Tim's line saying "you both love chess" when the tester never listed chess. The model copied "founder" from the prompt's own example, and nothing checked its claims. Now Kinnect writes the "who you wanted to meet" part from the person's real title, and any line claiming something shared must name an interest in both profiles, or it's replaced. Em dashes are stripped. Saved lines were rebuilt (copy version 3).
+
+## 63. Long first list, bots beside real fits, pencil on START (v20)
+
+Asking for ML engineers returned 7 people plus 3 bots. The first list now stops at 3, with "Reply MORE" for the rest, and bots only show when no real person fits. The START message no longer gets an edit pencil.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

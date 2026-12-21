@@ -88,6 +88,13 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
+## What's new in v20
+
+- **Match reasons can't make things up.** "Who you wanted to meet" is now written by Kinnect from the person's real title ("They're an ML engineer, who you wanted to meet."), never by the model, which had copied "founder" from its own example. Any reason or opener that claims something shared ("you both", "too") must name an interest the two people really share, or it's replaced with a plain line. No em dashes.
+- **Saved lines rewritten.** Every saved match line is rebuilt the next time it's viewed, so old lists (like "at Acme like you") are gone.
+- **Shorter first list.** The first list shows your top 3; "Reply MORE" shows the rest, then the loose fits. Demo bots only appear when there's no real fit.
+- **No edit pencil on START.**
+
 ## What's new in v19
 
 - **Sample run no longer shows the list twice.** The sample button used to send a final YES left over from before v17, which made Kinnect repeat the match list. It now sends YES only when the reply asks for it (an empty pool offering demo matches).
