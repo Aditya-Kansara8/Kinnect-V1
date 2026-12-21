@@ -24,6 +24,7 @@ from .store import LINKEDIN_MAX_PER_HOUR, Store
 log = logging.getLogger("kinnect.followups")
 
 CANDIDATE_LIMIT = 200
+COPY_VERSION = 2  # v14: who-you-want first, varied openers
 MAX_LISTED = 25  # real people in one list; the rest are counted
 DEMO_SHOWN = 3  # demo profiles shown under "Bots for demo"
 
@@ -128,7 +129,8 @@ def copy_sig(me: dict[str, Any], other: dict[str, Any]) -> str:
     def fields(p: dict[str, Any]) -> list[Any]:
         return [p.get("role"), sorted(p.get("tags") or []), sorted(p.get("wants_roles") or []),
                 p.get("title"), p.get("company")]
-    return hashlib.sha256(json.dumps([fields(me), fields(other)]).encode()).hexdigest()[:16]
+    # COPY_VERSION: bump when the prompt changes, so old saved lines are rewritten.
+    return hashlib.sha256(json.dumps([COPY_VERSION, fields(me), fields(other)]).encode()).hexdigest()[:16]
 
 
 async def match_copy(store: Store, llm: LLM, me: dict[str, Any], people: list[dict[str, Any]]) -> list[tuple[str, str]]:

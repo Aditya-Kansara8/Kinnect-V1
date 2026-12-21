@@ -92,6 +92,7 @@ Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
 - **The greeting says what's ahead:** "It's 7 quick questions, then I'll show you who to meet and how to start the chat." (texting and browser).
 - **Try with a sample profile:** one tap in the browser demo answers the 7 questions as Sam, a sample ML engineer, and shows Sam's matches, so testers and judges see the result without entering their own details. Sample runs use a `web-sample-` id and are invisible to everyone else: never in anyone's matches, new-match texts or organizer counts.
+- **Who you want to meet comes first.** Among the people who match, the ones you asked to meet (e.g. founders) are listed before people who match on shared interests, and their "why" line says so. Openers are varied across the list instead of repeating one shared interest. (Who counts as a match is unchanged.)
 - **A slow first reply explains itself:** after 4 seconds of "typing…", the browser demo says "Waking Kinnect up. The first reply can take a few seconds…".
 
 ## What's new in v13
@@ -207,6 +208,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 53 | Sam asked for founders but saw five ML engineers first, all with chess openers | People you asked to meet are listed first; openers vary; saved lines rewritten | v14 |
 | 52 | Testers didn't want to enter real details just to see matches | "Try with a sample profile" answers as Sam; sample profiles are hidden from everyone else | v14 |
 | 51 | A slow first reply showed only "typing…" | After 4 s: "Waking Kinnect up. The first reply can take a few seconds…" | v14 |
 | 50 | Testers didn't know what came after the first question | Greeting: "It's 7 quick questions, then I'll show you who to meet and how to start the chat." | v14 |

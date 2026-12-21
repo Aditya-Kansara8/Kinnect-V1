@@ -70,3 +70,20 @@ def test_page_has_sample_button():
     from pathlib import Path
     page = (Path(__file__).parent.parent / "app" / "dashboard.html").parent.joinpath("page.html").read_text()
     assert "Try with a sample profile" in page and '"web-sample-"' in page
+
+
+def test_who_you_want_ranks_first():
+    """Sam (ML engineer) wants founders. An ML engineer who shares chess and wants
+    ML engineers used to outrank a founder; now the founder comes first."""
+    from app.matching import rank
+    sam = {"id": "s", "role": "ML engineer", "wants_roles": ["founders"], "tags": ["chess", "voice ai"]}
+    rick = {"id": "r", "phone": "web-r", "role": "ML engineer", "wants_roles": ["ML engineers"],
+            "tags": ["chess", "voice ai"], "similarity": 0.9}
+    tess = {"id": "t", "phone": "web-t", "role": "Founder", "wants_roles": ["designers"], "tags": ["climate"],
+            "similarity": 0.3}
+    assert [m["id"] for m in rank(sam, [rick, tess])] == ["t", "r"]
+
+
+def test_match_lines_ask_for_varied_openers():
+    from app.llm import MATCH_SYSTEM
+    assert "who_you_want" in MATCH_SYSTEM and "Vary the openers" in MATCH_SYSTEM

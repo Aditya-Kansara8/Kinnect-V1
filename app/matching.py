@@ -63,6 +63,11 @@ def role_fit(me: dict[str, Any], other: dict[str, Any]) -> float:
     return (a + b) / 2
 
 
+def wanted(me: dict[str, Any], other: dict[str, Any]) -> bool:
+    """Is `other` the kind of person `me` said they want to meet?"""
+    return role_matches(other.get("role") or "", me.get("wants_roles") or [])
+
+
 def tag_overlap(a: Iterable[str], b: Iterable[str]) -> float:
     """Jaccard overlap of normalised tags."""
     sa = {" ".join(sorted(_tokens(t))) for t in a or []} - {""}
@@ -106,9 +111,12 @@ def rank(me: dict[str, Any], candidates: list[dict[str, Any]]) -> list[dict[str,
         scored.append({**c, "score": s})
     scored = [c for c in scored if c["score"] >= MATCH_MIN_SCORE]
     # Real people first, then demo attendees (+1-555), then match-everyone bots.
+    # Within each, the people you asked to meet come first: who you want counts
+    # more than who wants you (the score, and so who matches, stays symmetric).
     scored.sort(
         key=lambda c: (
-            not c.get("match_everyone"), not is_bot_phone(c.get("phone")), c["score"], c.get("similarity") or 0,
+            not c.get("match_everyone"), not is_bot_phone(c.get("phone")), wanted(me, c),
+            c["score"], c.get("similarity") or 0,
         ),
         reverse=True,
     )

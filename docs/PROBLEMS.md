@@ -518,6 +518,14 @@ The loader script is still there for other CSVs.
 
 ---
 
+## 53. "Who you want to meet" didn't lead the list (v14)
+
+**Problem.** In the sample run, Sam (an ML engineer) asked to meet founders, but the top five were ML engineers who shared chess, and the first founder was #6. Role fit counted both directions equally, so "they want someone like you" weighed as much as "you want someone like them", and shared tags decided the rest. Openers repeated chess.
+
+**Fix.** Among matches, people who are the kind you asked to meet are listed first. The score, and so who counts as a match and who gets new-match texts, stays symmetric. Qwen is told which matches are who you asked for (it leads the "why" with that) and to vary the openers, using one shared interest for at most two of them. Saved lines carry a version number, so older lines are rewritten with the new prompt.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.
