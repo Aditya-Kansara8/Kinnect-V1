@@ -210,3 +210,13 @@ def test_more_is_listed_and_hinted():
     page = Path("app/page.html").read_text()
     assert "<kbd>MORE</kbd>" in page
     assert "texted Kinnect across all events" in Path("app/main.py").read_text()
+
+
+def test_dashboard_chat_follows_the_question_and_example_is_current():
+    from pathlib import Path
+    dash = Path("app/dashboard.html").read_text()
+    assert 'data.suggestions || []' in dash and "input.placeholder = data.placeholder || DEFAULT_HINT" in dash
+    assert "await load();" in dash
+    page = Path("app/page.html").read_text()
+    assert "Want the list?" not in page and 'under "Bots for demo"' not in page
+    assert "Want more? 3 more who you asked to meet. Reply MORE." in page

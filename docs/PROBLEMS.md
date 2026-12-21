@@ -602,6 +602,12 @@ A v20 retest found that after RESET an old "Met Omar" note came back (with an em
 
 ---
 
+## 65. Stale example, dashboard chat buttons, panel lag after RESET (v22)
+
+A v21 retest found the landing page example still showed "Want the list? yes" and "Bots for demo", the dashboard chat kept MATCHES and LINKEDIN 1 buttons and a "MATCHES, MET 1" hint while asking setup questions, and the panel only switched to "Finish the questions first" after another message. The example now shows the current flow, the dashboard chat uses the server's buttons and hint, and the panel reloads as soon as each reply arrives.
+
+---
+
 ## Still open
 
 - **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.

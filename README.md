@@ -88,6 +88,12 @@ With `NEBIUS_API_KEY` set, the model calls that build matches run on [Nebius Tok
 
 Without `NEBIUS_API_KEY`, the same calls go to the `LLM_*` provider, as before.
 
+## What's new in v22
+
+- **Landing page example matches the app.** The example chat now goes from the last answer straight to "You're in!", the ranked top 3 and "Reply MORE", with no "Want the list?" step or bots.
+- **Dashboard chat follows the question.** Its buttons and input hint come from the server, like the browser tester, so during setup you see the question's own options instead of MATCHES and LINKEDIN 1.
+- **Dashboard updates right after a chat reply,** so RESET switches the panel to "Finish the questions first" at once.
+
 ## What's new in v21
 
 - **RESET is a real fresh start.** It now also clears your met notes and the LinkedIn requests you sent. Older saved LinkedIn notes have em dashes removed when shown.

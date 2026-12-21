@@ -440,6 +440,7 @@
     chips.replaceChildren(...(list || []).map((label) =>
       h("button", { class: "quick-reply", type: "button", onclick: () => { input.value = label; form.requestSubmit(); } }, label)));
   }
+  const DEFAULT_HINT = input.placeholder;
   bubble("This is the same Kinnect you text. Try MATCHES, MET 1: what you talked about, or LINKEDIN 1.", "out");
   showChips(["MATCHES", "MET 1: ", "LINKEDIN 1"]);
 
@@ -460,8 +461,11 @@
       const data = await r.json();
       typing.remove();
       bubble(r.ok ? data.reply : data.detail || "Something went wrong. Try again.", "out");
-      showChips(r.ok && data.suggestions && data.suggestions.length ? data.suggestions : ["MATCHES", "LINKEDIN 1"]);
-      load();  // MET and LINKEDIN by chat show up on the dashboard too
+      // The same buttons and hint as the browser tester: during setup they follow
+      // the question being asked, not the dashboard commands.
+      showChips(r.ok ? data.suggestions || [] : []);
+      if (r.ok) input.placeholder = data.placeholder || DEFAULT_HINT;
+      await load();  // MET, LINKEDIN and RESET by chat show on the dashboard right away
     } catch {
       typing.remove();
       bubble("Couldn't reach Kinnect. Try again.", "out");
