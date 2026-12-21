@@ -28,6 +28,9 @@ from .redact import redact_turn
 from .store import MemoryStore, Store, SupabaseStore
 
 logging.basicConfig(level=logging.INFO)
+# httpx logs every request URL at INFO, and profile lookups put the phone number
+# in the URL (phone=eq.+1…). Keep those out of the hosting logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("kinnect")
 
 PAGE = (Path(__file__).parent / "page.html").read_text(encoding="utf-8")

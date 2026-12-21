@@ -250,6 +250,14 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 22 | Visitors outside the US had to scroll past 3 sections to try it | Browser tester moved right under the hero, with a START button | v6 |
 | 23 | No sense of how many questions were left | "Question n of 6" counter and bar in the browser demo | v6 |
 | 26 | Demo attendees outranked real people in the top 3 | Real people first, then demo attendees, then demo bots | v6 |
+| 67 | Phone numbers in hosting logs through `httpx` request URLs | `httpx` logging set to WARNING | v23 |
+| 66 | Dashboard greeting offered MATCHES, MET 1 and LINKEDIN 1 before setup was done | Greeting picks finished or "finish setting up" with RESET | v23 |
+| 65 | Landing example showed the old "Want the list?" step and bots; dashboard chat kept dashboard buttons during setup; panel lagged after RESET | Example matches the real flow; server buttons and hint; panel reloads after each reply | v22 |
+| 64 | RESET kept old met notes; dashboard listed bots beside real fits; footer and organizer "texted" counts read as the same; MORE hidden | RESET clears notes and sent asks; bots only when nobody fits; "across all events"; MORE in hint and Commands | v21 |
+| 63 | First list had 7 people plus 3 bots; pencil on START | Top 3 first, MORE for the rest; bots only when nobody real fits; no pencil on START | v20 |
+| 62 | Reasons still invented things: an ML engineer called "a founder", "you both love chess" | "Who you wanted to meet" written from the real title; shared claims must name a shared interest; no dashes | v20 |
+| 61 | Sample run showed the list twice and couldn't be skipped | YES only when asked; "Skip to matches" button | v19 |
+| 60 | Match order looked random | Header says "ranked by who you asked to meet, then shared interests" | v18 |
 | 59 | Organizer tiles showed dashes while the server woke; full progress bar before the last answer; "Nice." after skipping LinkedIn; white scrollbar; QR on phones | Loading and waking messages; bar counts answered questions; neutral wording; themed scrollbar; QR hidden under 760 px | v17 |
 | 58 | The landing page promised spoken notes | Says "keeps your notes"; the dashboard keeps the keyboard-mic tip | v17 |
 | 57 | LinkedIn notes had em dashes | Dashes replaced, and the prompt forbids them | v17 |
@@ -286,7 +294,7 @@ What went wrong while building and testing, in brief. Details, causes and code p
 | 25 | Browser testers never saw real texters (and vice versa), so results differed | One shared pool; heads-ups routed by each recipient's own source | v6 |
 | 24 | Demo profiles were counted as "people" and got a "How to meet" note | Counted as demo profiles; meeting note only when a real person is listed. Browser and texting replies tested to be identical | v6 |
 
-Still open: phone numbers appear in hosting logs through HTTP client request URLs.
+Phone numbers no longer reach the hosting logs: `httpx` request logging is turned down (v23).
 
 ## Routes
 

@@ -1,6 +1,6 @@
 # Problems we hit building Kinnect, and how we fixed them
 
-A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees), v5 (an easier first step, how to meet matches), v6 (tester closer to the top, step counter), v7 (every match listed, then "Bots for demo") v8 ("Open with" lines, dashboard, notes, LinkedIn requests), v9 (example match before typing) and v10 (edit answers, organizer view, match cards).
+A log of what went wrong while building and testing Kinnect, why it happened, and what changed. Short versions are in the README under "Problems and fixes". Each heading says which version fixed it: v1 (START and sign-up over text), v2 (questionnaire, names, matching, landing page), v3 (demo matches, one event for every spelling) v4 (Nebius, better matching, honest reasons, demo attendees), v5 (an easier first step, how to meet matches), v6 (tester closer to the top, step counter), v7 (every match listed, then "Bots for demo") v8 ("Open with" lines, dashboard, notes, LinkedIn requests), v9 (example match before typing), v10 (edit answers, organizer view, match cards), v11 (browser option up top), v12 (question counter), v13 (texted LinkedIn reaches the asker), v14 (sample profile, who-you-want first), v17 (strong fits first, MORE for loose fits), v18 (ranking explained), v19 (sample run fixes), v20 (honest match reasons, top 3), v21 (RESET clears notes), v22 (current example, dashboard chat) and v23 (dashboard greeting, no phone numbers in logs).
 
 ---
 
@@ -614,6 +614,6 @@ Opening the dashboard mid-setup showed "Try MATCHES, MET 1 or LINKEDIN 1" with t
 
 ---
 
-## Still open
+## 67. Phone numbers in hosting logs (v23)
 
-- **Phone numbers in hosting logs.** The HTTP client logs every Supabase request URL, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`). Render keeps these logs. The fix is to turn down `httpx` request logging.
+The HTTP client (`httpx`) logged every Supabase request URL at INFO, and the profile lookup puts the texter's phone number in the URL (`phone=eq.+1…`), so Render's logs held phone numbers. `httpx` logging is now set to WARNING in `app/main.py`, so request URLs aren't logged. Kinnect's own logs never included numbers.
